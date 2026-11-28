@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Free ATS Resume Checker | YourBrand",
+  title: "Free ATS Resume Checker | Posting Global",
   description:
     "Upload your resume and see what hiring software reads. Free score in 30 seconds.",
 };

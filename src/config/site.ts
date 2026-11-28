@@ -1,6 +1,6 @@
 export const site = {
-  name: "YourBrand", // client to confirm
-  supportEmail: "support@yourdomain.com", // client to confirm
+  name: "Posting Global", // client to confirm
+  supportEmail: "support@postingglobal.com", // client to confirm
   legalName: "[Client: registered business name]",
   address: "[Client: registered business address]",
   responseTime: "[Client: for example, within 1 working day]",
