@@ -1,4 +1,3 @@
-
 import { CAP } from "./caps";
 import type { Cap, Issue, ModuleResult, ScoreInput } from "./types";
 
@@ -33,6 +32,8 @@ const HEADINGS: Record<SectionId, string[]> = {
     "skills", "technical skills", "key skills", "core competencies",
     "skills and tools", "it skills", "technical proficiency", "skill set",
     "areas of expertise", "competencies", "core skills",
+    "core competence", "professional skills", "professional competencies",
+    "key competencies", "technical competencies",
   ],
   summary: [
     "summary", "professional summary", "profile", "professional profile",
@@ -97,7 +98,7 @@ export function findSections(text: string) {
     }
   }
 
-  return { found, bodies };
+  return { found, bodies, marks };
 }
 
 // Date ranges such as "Jan 2020 – Present", "2019 - 2022", "03/2019 to 05/2021"
