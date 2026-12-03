@@ -1,120 +1,223 @@
 
-import type { Issue, ModuleResult, ScoreInput } from "./types";
+import type {
+  Issue,
+  ModuleResult,
+  ScoreInput,
+} from "./types";
+
 import { CAP } from "./caps";
 
 const MAX = 25;
-const ICON_RE = /[\uE000-\uF8FF\uFFFD]/g; // icon-font symbols and broken characters
 
-export function scoreReadability({ parsed, level }: ScoreInput): ModuleResult {
+const ICON_RE = /[\uE000-\uF8FF\uFFFD]/g;
+
+export function scoreReadability({
+  parsed,
+  level,
+}: ScoreInput): ModuleResult {
   const issues: Issue[] = [];
   const passed: string[] = [];
   const tips: string[] = [];
 
-  // Nothing readable: stop here
-  if (parsed.text.trim().length < 100) {
-    issues.push({
-      message:
-        "We couldn't read any text in this file. It may be a scanned or image-only PDF. ATS software can't read images, so export a text-based PDF from Word or Google Docs.",
-      lost: MAX,
-    });
+  // 1. Parsing reliability
 
+  if (parsed.reliability.status === "unreadable") {
     return {
       id: "readability",
       label: "Readability",
       points: 0,
       max: MAX,
-      issues,
-      passed,
-      tips,
+
+      issues: [
+        {
+          message:
+            "Sufficient readable text could not be extracted. Upload a text-based PDF or DOCX file.",
+          lost: MAX,
+        },
+      ],
+
+      passed: [],
+      tips: [],
+
       caps: [
         {
           max: CAP.unreadable,
-          reason: "We couldn't read any text in your file, so software can't read it either.",
+          reason:
+            "Sufficient readable text could not be extracted from the document.",
         },
       ],
     };
   }
 
-  passed.push("Text can be read by software");
+  passed.push("Readable text extracted");
 
-  // Columns
-  if (parsed.twoColumns) {
+  if (parsed.reliability.status === "uncertain") {
+    tips.push(
+      "Some document properties could not be reliably verified."
+    );
+  }
+
+  // 2. Reading order
+
+  if (!parsed.reliability.readingOrderReliable) {
+    tips.push(
+      "The document reading order could not be reliably verified. Use a clear, single-column layout."
+    );
+  }
+
+  // 3. Detailed layout information
+
+  const {
+    columns,
+    tables,
+    textBoxes,
+    images,
+  } = parsed.detailedLayout;
+
+  // 4. Column layout
+
+  if (columns.status === "detected") {
+    if (parsed.kind === "pdf") {
+      // PDF column detection is still heuristic.
+      // Do not penalize an unconfirmed layout.
+
+      tips.push(
+        "A possible multi-column layout was detected. A single-column layout is recommended."
+      );
+    } else {
+      issues.push({
+        message:
+          "A multi-column layout was detected. Use a single-column layout to improve reading order.",
+        lost: 8,
+      });
+    }
+  } else if (columns.status === "not-detected") {
+    passed.push(
+      "No multi-column layout detected"
+    );
+  } else {
+    tips.push(
+      "Column layout could not be verified."
+    );
+  }
+
+  // 5. Tables
+
+  if (tables.status === "detected") {
+    const count = tables.count ?? 1;
+
     issues.push({
       message:
-        "Two-column layout detected. Software may read the columns in the wrong order and mix up your details. A single column is safer.",
-      lost: 8,
+        "Tables were detected. Some recruitment systems may read table content out of order. Use plain text and clear headings where possible.",
+      lost: Math.min(8, count * 4),
     });
+  } else if (tables.status === "not-detected") {
+    passed.push("No tables detected");
   } else {
-    passed.push("Single-column layout");
+    tips.push(
+      "The presence of tables could not be verified."
+    );
   }
 
-  // Word-only checks (not detected in PDFs yet)
-  if (parsed.kind === "docx") {
-    const { tables, textBoxes, images } = parsed.layout;
+  // 6. Text boxes
 
-    if (tables > 0) {
-      issues.push({
-        message: `${tables} table${tables > 1 ? "s" : ""} found. Some ATS tools read table cells out of order or skip them. Use plain text and headings instead.`,
-        lost: Math.min(8, tables * 4),
-      });
-    } else {
-      passed.push("No tables");
-    }
-
-    if (textBoxes > 0) {
-      issues.push({
-        message:
-          "Text boxes found. Some ATS tools skip text inside boxes, so anything in them may be missed.",
-        lost: 6,
-      });
-    } else {
-      passed.push("No text boxes");
-    }
-
-    if (images >= 4) {
-      issues.push({
-        message:
-          "Many images or icons found. Software can't read them, so make sure no information appears only in a graphic. A single photo is fine.",
-        lost: 3,
-      });
-    }
+  if (textBoxes.status === "detected") {
+    issues.push({
+      message:
+        "Text boxes were detected. Important resume information should be placed in the main document content.",
+      lost: 6,
+    });
+  } else if (
+    textBoxes.status === "not-detected"
+  ) {
+    passed.push("No text boxes detected");
+  } else {
+    tips.push(
+      "The presence of text boxes could not be verified."
+    );
   }
 
-  // Icon-font symbols that show up as blank squares or odd characters
-  const icons = parsed.text.match(ICON_RE)?.length ?? 0;
+  // 7. Images and graphical elements
+
+  if (
+    images.status === "detected" &&
+    (images.count ?? 0) >= 4
+  ) {
+    // Drawing elements do not necessarily
+    // represent actual images.
+
+    tips.push(
+      "Multiple graphical elements were detected. Ensure that important information is also available as readable text."
+    );
+  }
+
+  // 8. Unsupported or unusual characters
+
+  const icons =
+    parsed.text.match(ICON_RE)?.length ?? 0;
 
   if (icons > 0) {
     issues.push({
       message:
-        "Special icon characters found. They may show up as blank squares in an ATS. Use plain words like “Email” and “Phone” next to your details.",
+        "Special or potentially unsupported characters were detected. Use standard text characters for important information.",
       lost: 3,
     });
   }
 
-  // Length. Word files have no page count, so estimate from the word count
-  const words = parsed.text.split(/\s+/).filter(Boolean).length;
-  const pages = parsed.pages ?? Math.max(1, Math.ceil(words / 500));
-  const maxPages = level === "fresher" ? 1 : 2;
+  // 9. Resume length
 
-  if (pages > maxPages) {
-    issues.push({
-      message:
-        level === "fresher"
-          ? `Your resume is about ${pages} pages. Freshers usually do best with one page.`
-          : `Your resume is about ${pages} pages. Aim for two pages or fewer, with your strongest points first.`,
-      lost: 3,
-    });
+  const maxPages =
+    level === "fresher" ? 1 : 2;
+
+  if (parsed.pages !== null) {
+    // Actual PDF page count
+
+    if (parsed.pages > maxPages) {
+      issues.push({
+        message:
+          level === "fresher"
+            ? `Your resume contains ${parsed.pages} pages. Freshers should generally aim for one page.`
+            : `Your resume contains ${parsed.pages} pages. Aim for two pages where appropriate.`,
+        lost: 3,
+      });
+    } else {
+      passed.push(
+        "Resume is within the recommended page length"
+      );
+    }
   } else {
-    passed.push("Good length");
+    // DOCX page count is not available.
+    // Estimate length without applying a penalty.
+
+    const words =
+      parsed.reliability.wordCount;
+
+    const estimatedPages = Math.max(
+      1,
+      Math.ceil(words / 500)
+    );
+
+    if (estimatedPages > maxPages) {
+      tips.push(
+        `Based on word count, your resume may exceed the recommended length. Actual Word document page count could not be verified.`
+      );
+    }
   }
 
-  const lost = issues.reduce((sum, i) => sum + i.lost, 0);
+  // 10. Calculate readability score
+
+  const lost = issues.reduce(
+    (sum, issue) => sum + issue.lost,
+    0
+  );
 
   return {
     id: "readability",
     label: "Readability",
+
     points: Math.max(0, MAX - lost),
     max: MAX,
+
     issues,
     passed,
     tips,

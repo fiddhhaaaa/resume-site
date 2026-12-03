@@ -1,122 +1,318 @@
-import { extractText, getDocumentProxy } from "unpdf";
-import mammoth from "mammoth";
-import JSZip from "jszip";
 
-export type ParsedResume = {
-  kind: "pdf" | "docx";
-  text: string;
-  pages: number | null;
-  twoColumns: boolean;
-  layout: { tables: number; textBoxes: number; images: number };
-};
+import type {
+  ParsedResume,
+  PageLayoutKind,
+} from "./types";
 
-type PdfDoc = Awaited<ReturnType<typeof getDocumentProxy>>;
-type PdfItem = { str: string; transform: number[]; width: number };
+import {
+  validateFileBuffer,
+  validateFileExtension,
+} from "./validation";
 
-export async function extractResumeText(buffer: Buffer): Promise<ParsedResume> {
-  // Check the real file type from its first bytes, not the file name
-  const isPdf = buffer.subarray(0, 4).toString() === "%PDF";
-  const isZip = buffer.subarray(0, 2).toString() === "PK";
+import {
+  extractPdfContent,
+} from "./pdf";
 
-  if (isPdf) return parsePdf(buffer);
-  if (isZip) return parseDocx(buffer);
-  throw new Error("Unsupported file type");
+import {
+  extractDocxContent,
+} from "./docx";
+
+import {
+  analyzePdfLayout,
+} from "./layout";
+
+import {
+  assessParsingReliability,
+} from "./reliability";
+
+// Maintain compatibility with existing
+// scoring modules and API imports.
+
+export type { ParsedResume } from "./types";
+
+export { ParserError } from "./validation";
+
+// Parser version for report versioning
+// and future analysis caching.
+
+export const PARSER_VERSION = "1.0.0";
+
+// Central resume parser entry point.
+
+export async function extractResumeText(
+  buffer: Buffer,
+  fileName?: string
+): Promise<ParsedResume> {
+  // Validate the actual file signature.
+
+  const kind = validateFileBuffer(buffer);
+
+  // Verify that the extension matches
+  // the actual file type.
+
+  if (fileName !== undefined) {
+    validateFileExtension(
+      fileName,
+      kind
+    );
+  }
+
+  // Select the appropriate parser.
+
+  if (kind === "pdf") {
+    return parsePdf(buffer);
+  }
+
+  return parseDocx(buffer);
 }
 
-async function parsePdf(buffer: Buffer): Promise<ParsedResume> {
-  const pdf = await getDocumentProxy(new Uint8Array(buffer));
-  const { totalPages, text } = await extractText(pdf, { mergePages: true });
-  const twoColumns = await detectTwoColumns(pdf, Math.min(totalPages, 2));
+// =====================================
+// PDF EXTRACTION PIPELINE
+// =====================================
+
+async function parsePdf(
+  buffer: Buffer
+): Promise<ParsedResume> {
+  // Step 1:
+  // Extract text, coordinates,
+  // physical rows and reading order.
+
+  const extracted =
+    await extractPdfContent(buffer);
+
+  // Step 2:
+  // Analyze document layout using
+  // reconstructed reading-order metadata.
+
+  const layoutAnalysis =
+    analyzePdfLayout(
+      extracted.pageData,
+      extracted.warnings,
+      extracted.readingOrderReliable
+    );
+
+  // Step 3:
+  // Combine extraction and layout warnings.
+
+  const warnings = [
+    ...extracted.warnings,
+    ...layoutAnalysis.warnings,
+  ];
+
+  // Step 4:
+  // Assess parsing reliability.
+
+  const reliability =
+    assessParsingReliability({
+      kind: "pdf",
+
+      text: extracted.text,
+
+      lines: extracted.lines,
+
+      physicalLinesVerified:
+        layoutAnalysis.physicalLinesVerified,
+
+      readingOrderReliable:
+        layoutAnalysis.readingOrderReliable,
+
+      warnings,
+    });
+
+  // Step 5:
+  // Return standardized PDF output.
 
   return {
     kind: "pdf",
-    text,
-    pages: totalPages,
-    twoColumns,
-    layout: { tables: 0, textBoxes: 0, images: 0 }, // not detected in PDFs yet
+
+    text: extracted.text,
+
+    pages: extracted.pages,
+
+    // Legacy compatibility field.
+    // Indicates a multi-column candidate.
+
+    twoColumns:
+      layoutAnalysis.twoColumns,
+
+    // Document-level layout metadata.
+
+    layoutKind:
+      layoutAnalysis.layoutKind,
+
+    columnCount:
+      layoutAnalysis.columnCount,
+
+    // Legacy layout compatibility.
+    // Zero does not establish absence
+    // when the detailed status is unknown.
+
+    layout: {
+      tables:
+        layoutAnalysis.detailedLayout
+          .tables.count ?? 0,
+
+      textBoxes:
+        layoutAnalysis.detailedLayout
+          .textBoxes.count ?? 0,
+
+      images:
+        layoutAnalysis.detailedLayout
+          .images.count ?? 0,
+    },
+
+    // Logical reading-order lines.
+
+    lines: extracted.lines,
+
+    // Original physical PDF rows.
+
+    physicalLines:
+      extracted.physicalLines,
+
+    // Page-level layout and coordinates.
+
+    pageData:
+      extracted.pageData,
+
+    // Detailed layout feature assessment.
+
+    detailedLayout:
+      layoutAnalysis.detailedLayout,
+
+    // Extraction reliability.
+
+    reliability,
+
+    parserVersion: PARSER_VERSION,
   };
 }
 
-// Looks for an empty vertical strip (a gutter) in the middle of the page,
-// with a good amount of text on both sides of it.
-async function detectTwoColumns(pdf: PdfDoc, pagesToCheck: number): Promise<boolean> {
-  for (let p = 1; p <= pagesToCheck; p++) {
-    const page = await pdf.getPage(p);
-    const pageWidth = page.getViewport({ scale: 1 }).width;
-    const content = await page.getTextContent();
+// =====================================
+// DOCX EXTRACTION PIPELINE
+// =====================================
 
-    const items = (content.items as unknown[])
-      .filter((i): i is PdfItem => {
-        const it = i as Partial<PdfItem>;
-        return (
-          typeof it.str === "string" &&
-          Array.isArray(it.transform) &&
-          typeof it.width === "number"
-        );
-      })
-      .filter((i) => i.str.trim().length > 2)
-      .map((i) => ({
-        x0: i.transform[4] / pageWidth,
-        x1: (i.transform[4] + i.width) / pageWidth,
-      }));
+async function parseDocx(
+  buffer: Buffer
+): Promise<ParsedResume> {
+  // Step 1:
+  // Extract Word document content.
 
-    if (items.length < 20) continue;
+  const extracted =
+    await extractDocxContent(buffer);
 
-    // Count how many text pieces cover each 1% slice of the page width
-    const BINS = 100;
-    const cover = new Array<number>(BINS).fill(0);
-    for (const it of items) {
-      const from = Math.max(0, Math.floor(it.x0 * BINS));
-      const to = Math.min(BINS - 1, Math.floor(it.x1 * BINS));
-      for (let b = from; b <= to; b++) cover[b]++;
-    }
+  // Step 2:
+  // Identify DOCX extraction risks.
+  //
+  // Multi-column formatting alone
+  // does not establish extraction failure.
+  //
+  // Tables and text boxes remain
+  // conservative extraction risks until
+  // content preservation is validated.
 
-    // Find the longest nearly-empty run between 25% and 75% of the width
-    const limit = items.length * 0.03;
-    let runStart = -1;
-    let bestStart = -1;
-    let bestLen = 0;
-    for (let b = 25; b <= 75; b++) {
-      if (cover[b] <= limit) {
-        if (runStart === -1) runStart = b;
-        const len = b - runStart + 1;
-        if (len > bestLen) {
-          bestLen = len;
-          bestStart = runStart;
-        }
-      } else {
-        runStart = -1;
-      }
-    }
-    if (bestLen < 3) continue;
+  const readingOrderBlockingWarnings =
+    new Set([
+      "TABLES_DETECTED",
+      "TEXT_BOXES_DETECTED",
+      "HEADER_CONTENT_PRESENT",
+      "FOOTER_CONTENT_PRESENT",
+      "DOCX_EXTRACTION_WARNING",
+      "NO_READABLE_TEXT",
+    ]);
 
-    const gutterStart = bestStart / BINS;
-    const gutterEnd = (bestStart + bestLen) / BINS;
-    const left = items.filter((i) => i.x1 <= gutterStart + 0.01).length;
-    const right = items.filter((i) => i.x0 >= gutterEnd - 0.01).length;
+  const readingOrderReliable =
+    extracted.lines.length > 0 &&
+    !extracted.warnings.some(
+      (warning) =>
+        readingOrderBlockingWarnings.has(
+          warning.code
+        )
+    );
 
-    if (left >= items.length * 0.2 && right >= items.length * 0.2) return true;
+  // Step 3:
+  // Determine DOCX layout candidates.
+
+  const columnFeature =
+    extracted.detailedLayout.columns;
+
+  let layoutKind: PageLayoutKind =
+    "unknown";
+
+  let columnCount: number | null =
+    null;
+
+  if (
+    columnFeature.status === "detected" &&
+    columnFeature.count !== null &&
+    columnFeature.count > 1
+  ) {
+    layoutKind = "multi-column";
+
+    columnCount = columnFeature.count;
   }
-  return false;
-}
 
-async function parseDocx(buffer: Buffer): Promise<ParsedResume> {
-  const { value } = await mammoth.extractRawText({ buffer });
+  // Do not confirm single-column
+  // physical layout from XML alone.
+  //
+  // Word tables and text boxes can
+  // create visually separate columns.
 
-  // A .docx file is a zip. The main content is in word/document.xml
-  const zip = await JSZip.loadAsync(buffer);
-  const xml = (await zip.file("word/document.xml")?.async("string")) ?? "";
-  const count = (re: RegExp) => (xml.match(re) ?? []).length;
+  // Step 4:
+  // Assess DOCX parsing reliability.
+
+  const reliability =
+    assessParsingReliability({
+      kind: "docx",
+
+      text: extracted.text,
+
+      lines: extracted.lines,
+
+      physicalLinesVerified:
+        extracted.physicalLinesVerified,
+
+      readingOrderReliable,
+
+      warnings: extracted.warnings,
+    });
+
+  // Step 5:
+  // Return standardized DOCX output.
 
   return {
     kind: "docx",
-    text: value,
-    pages: null,
-    twoColumns: /<w:cols[^>]*w:num="[2-9]"/.test(xml),
-    layout: {
-      tables: count(/<w:tbl>/g),
-      textBoxes: count(/<w:txbxContent>/g),
-      images: count(/<w:drawing>|<w:pict>/g),
-    },
+
+    text: extracted.text,
+
+    pages: extracted.pages,
+
+    twoColumns:
+      extracted.twoColumns,
+
+    layoutKind,
+
+    columnCount,
+
+    layout:
+      extracted.layout,
+
+    // Logical document text lines.
+
+    lines:
+      extracted.lines,
+
+    // DOCX physical lines are not
+    // available without rendering.
+
+    pageData:
+      extracted.pageData,
+
+    detailedLayout:
+      extracted.detailedLayout,
+
+    reliability,
+
+    parserVersion: PARSER_VERSION,
   };
 }

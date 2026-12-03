@@ -4,19 +4,135 @@ import { scoreKeywords } from "./keywords";
 import { scoreReadability } from "./readability";
 import { scoreSections } from "./sections";
 import { scoreStructure } from "./structure";
+import { CAP } from "./caps";
+
+import { ParserError } from "@/lib/parsers/validation";
+
 import type {
+  Cap,
   CheckResult,
   ModuleResult,
   ScoreInput,
 } from "./types";
 
-function bandFor(total: number): CheckResult["band"] {
+function bandFor(
+  total: number
+): CheckResult["band"] {
   if (total >= 80) return "good";
   if (total >= 60) return "fair";
   return "poor";
 }
 
-export function runScoring(input: ScoreInput): CheckResult {
+// SCORING ELIGIBILITY
+
+export function assertScoringEligibility(
+  input: ScoreInput
+): void {
+  const { parsed } = input;
+  const { reliability } = parsed;
+
+  if (reliability.status === "unreadable") {
+    throw new ParserError(
+      "UNREADABLE_DOCUMENT",
+      "Insufficient readable text."
+    );
+  }
+
+  if (reliability.status !== "reliable") {
+    throw new ParserError(
+      "UNRELIABLE_EXTRACTION",
+      "Resume extraction could not be reliably verified."
+    );
+  }
+
+  if (!reliability.readingOrderReliable) {
+    throw new ParserError(
+      "UNRELIABLE_EXTRACTION",
+      "Resume reading order could not be verified."
+    );
+  }
+
+  if (!reliability.physicalLinesVerified) {
+    throw new ParserError(
+      "UNRELIABLE_EXTRACTION",
+      "Physical line placement could not be verified."
+    );
+  }
+
+  if (
+    parsed.detailedLayout.columns.status === "unknown" ||
+    !parsed.layoutKind ||
+    parsed.layoutKind === "unknown" ||
+    parsed.columnCount == null
+  ) {
+    throw new ParserError(
+      "UNRELIABLE_EXTRACTION",
+      "Resume column layout could not be verified."
+    );
+  }
+
+  const nonEmptyLines = parsed.lines.filter(
+    (line) => line.text.trim().length > 0
+  );
+
+  if (nonEmptyLines.length < 8) {
+    throw new ParserError(
+      "UNRELIABLE_EXTRACTION",
+      "Insufficient lines for mandatory structure validation."
+    );
+  }
+}
+
+// MANDATORY COLUMN LAYOUT CAP
+
+export function getLayoutCaps(
+  input: ScoreInput
+): Cap[] {
+  const { parsed } = input;
+
+  const verifiedMultiColumn =
+    parsed.reliability.status === "reliable" &&
+    parsed.reliability.physicalLinesVerified &&
+    parsed.reliability.readingOrderReliable &&
+    parsed.detailedLayout.columns.status === "detected" &&
+    (parsed.columnCount ?? 0) > 1 &&
+    (
+      parsed.layoutKind === "multi-column" ||
+      parsed.layoutKind === "mixed"
+    );
+
+  if (!verifiedMultiColumn) {
+    return [];
+  }
+
+  return [
+    {
+      max: CAP.nonSingleColumn,
+      reason:
+        "A verified non-single-column layout was detected. Under the Posting Global Resume Structure Standard, multi-column and mixed-layout resumes have a maximum score of 79. Use a single-column layout to become eligible for a higher score.",
+    },
+  ];
+}
+
+// APPLY SCORE CAPS
+
+export function applyScoreCaps(
+  rawTotal: number,
+  caps: Cap[]
+): number {
+  return Math.min(
+    rawTotal,
+    ...caps.map((cap) => cap.max)
+  );
+}
+
+// MAIN SCORING ENGINE
+
+export function runScoring(
+  input: ScoreInput
+): CheckResult {
+  assertScoringEligibility(input);
+
   const notes: string[] = [];
 
   const modules: ModuleResult[] = [
@@ -37,15 +153,19 @@ export function runScoring(input: ScoreInput): CheckResult {
     );
   }
 
+  notes.push(
+    "This score is based on the Posting Global Resume Structure Standard and scoring rules. It is not a universal ATS score or a guarantee of employer selection."
+  );
+
   // ATS SCORE CALCULATION
 
   const earned = modules.reduce(
-    (sum, m) => sum + m.points,
+    (sum, module) => sum + module.points,
     0
   );
 
   const possible = modules.reduce(
-    (sum, m) => sum + m.max,
+    (sum, module) => sum + module.max,
     0
   );
 
@@ -54,28 +174,37 @@ export function runScoring(input: ScoreInput): CheckResult {
       ? 0
       : Math.round((earned / possible) * 100);
 
-  // SCORE CAPS
+  // INDEPENDENT SCORE CAPS
 
-  const caps = modules
-    .flatMap((m) => m.caps ?? [])
-    .filter((c) => c.max < rawTotal)
-    .sort((a, b) => a.max - b.max);
+  const allCaps = [
+    ...modules.flatMap(
+      (module) => module.caps ?? []
+    ),
+    ...getLayoutCaps(input),
+  ].sort((a, b) => a.max - b.max);
 
-  const total =
-    caps.length > 0
-      ? Math.min(rawTotal, caps[0].max)
-      : rawTotal;
+  const total = applyScoreCaps(
+    rawTotal,
+    allCaps
+  );
+
+  // Preserve the existing response contract:
+  // report caps that actually restrict the raw score.
+
+  const caps = allCaps.filter(
+    (cap) => cap.max < rawTotal
+  );
 
   // PRIORITY ISSUES
 
   const topIssues = modules
-    .flatMap((m) =>
-      m.issues.map((i) => ({
-        ...i,
-        module: m.label,
+    .flatMap((module) =>
+      module.issues.map((issue) => ({
+        ...issue,
+        module: module.label,
       }))
     )
-    .filter((i) => i.lost > 0)
+    .filter((issue) => issue.lost > 0)
     .sort((a, b) => b.lost - a.lost);
 
   return {

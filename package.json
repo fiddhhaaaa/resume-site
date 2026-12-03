@@ -7,8 +7,15 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "check:placeholders": "node scripts/check-placeholders.mjs"
-    
+    "check:placeholders": "node scripts/check-placeholders.mjs",
+    "test:parser": "tsx scripts/test-parser.ts",
+    "test:reading-order": "tsx scripts/test-reading-order.ts",
+    "test:physical-lines": "tsx scripts/test-physical-lines.ts",
+    "test:physical-mutations": "tsx scripts/test-physical-mutations.ts",
+    "test:shared-header": "tsx scripts/test-shared-header.ts",
+    "test:shared-header-mutations": "tsx scripts/test-shared-header-mutations.ts",
+    "test:physical-safeguards": "tsx scripts/test-physical-safeguards.ts",
+    "test:scoring": "tsx scripts/test-scoring.ts"
   },
   "dependencies": {
     "jszip": "^3.10.2",
@@ -29,6 +36,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5"
   }
 }

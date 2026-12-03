@@ -1,0 +1,128 @@
+[
+  {
+    "id": "T01",
+    "file": "single-column/T01_standard.pdf",
+    "expectedLayout": "single-column",
+    "expectedColumns": 1,
+    "expectedReadable": true,
+    "expectedReadingOrderReliable": true,
+    "expectedPhysicalLinesVerified": true
+  },
+  {
+    "id": "T02",
+    "file": "single-column/T02_right_aligned_dates.pdf",
+    "expectedLayout": "single-column",
+    "expectedColumns": 1,
+    "expectedReadable": true,
+    "expectedReadingOrderReliable": true,
+    "expectedPhysicalLinesVerified": true
+  },
+  {
+    "id": "T03",
+    "file": "single-column/T03_centered_header.pdf",
+    "expectedLayout": "single-column",
+    "expectedColumns": 1,
+    "expectedReadable": true,
+    "expectedReadingOrderReliable": true,
+    "expectedPhysicalLinesVerified": true
+  },
+  {
+    "id": "T04",
+    "file": "multi-column/T04_two_columns.pdf",
+    "expectedLayout": "multi-column",
+    "expectedColumns": 2,
+    "expectedReadable": true,
+    "expectedReadingOrderReliable": true,
+    "expectedPhysicalLinesVerified": true
+  },
+  {
+    "id": "T05",
+    "file": "multi-column/T05_narrow_sidebar.pdf",
+    "expectedLayout": "multi-column",
+    "expectedColumns": 2,
+    "expectedReadable": true,
+    "expectedReadingOrderReliable": true,
+    "expectedPhysicalLinesVerified": true
+  },
+  {
+    "id": "T06",
+    "file": "multi-column/T06_three_columns.pdf",
+    "expectedLayout": "multi-column",
+    "expectedColumns": 3,
+    "expectedReadable": true,
+    "expectedReadingOrderReliable": true,
+    "expectedPhysicalLinesVerified": true
+  },
+  {
+    "id": "T07",
+    "file": "mixed-layout/T07_mixed_header.pdf",
+    "expectedLayout": "mixed",
+    "expectedColumns": 2,
+    "expectedReadable": true,
+    "expectedReadingOrderReliable": true,
+    "expectedPhysicalLinesVerified": true
+  },
+  {
+    "id": "T08",
+    "file": "multi-column/T08_staggered_columns.pdf",
+    "expectedLayout": "multi-column",
+    "expectedColumns": 2,
+    "expectedReadable": true,
+    "expectedReadingOrderReliable": true,
+    "expectedPhysicalLinesVerified": true
+  },
+  {
+    "id": "T09",
+    "file": "single-column/T09_table_layout.pdf",
+    "expectedReadable": true,
+    "containsTable": true
+  },
+  {
+    "id": "T10",
+    "file": "single-column/T10_wrong_contact.pdf",
+    "expectedLayout": "single-column",
+    "expectedColumns": 1,
+    "expectedReadable": true,
+    "expectedReadingOrderReliable": true,
+    "expectedPhysicalLinesVerified": true,
+    "expectedStructure": "pass"
+  },
+  {
+    "id": "T11",
+    "file": "mixed-layout/T11_mixed_pages.pdf",
+    "expectedLayout": "mixed",
+    "expectedColumns": 2,
+    "expectedPages": 2,
+    "expectedReadable": true,
+    "expectedReadingOrderReliable": true,
+    "expectedPhysicalLinesVerified": true
+  },
+  {
+    "id": "T12",
+    "file": "invalid/T12_overlapping_text.pdf",
+    "expectedWarning": "OVERLAPPING_TEXT",
+    "expectedReadingOrderReliable": false,
+    "expectedPhysicalLinesVerified": false
+  },
+  {
+    "id": "T13",
+    "file": "invalid/T13_image_only.pdf",
+    "expectedReadable": false,
+    "expectedReadingOrderReliable": false,
+    "expectedPhysicalLinesVerified": false
+  },
+  {
+    "id": "T14",
+    "file": "docx/T14_standard.docx",
+    "expectedReadable": true,
+    "expectedPhysicalLinesVerified": false
+  },
+  {
+    "id": "T15",
+    "file": "docx/T15_two_columns.docx",
+    "expectedLayout": "multi-column",
+    "expectedColumns": 2,
+    "expectedReadable": true,
+    "expectedPhysicalLinesVerified": false
+  }
+]
