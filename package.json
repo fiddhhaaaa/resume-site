@@ -15,7 +15,9 @@
     "test:shared-header": "tsx scripts/test-shared-header.ts",
     "test:shared-header-mutations": "tsx scripts/test-shared-header-mutations.ts",
     "test:physical-safeguards": "tsx scripts/test-physical-safeguards.ts",
-    "test:scoring": "tsx scripts/test-scoring.ts"
+    "test:scoring": "tsx scripts/test-scoring.ts",
+    "test:preprocessing": "tsx scripts/test-preprocessing.ts",
+    "test:preprocessing-integration": "tsx scripts/test-preprocessing-integration.ts"
   },
   "dependencies": {
     "jszip": "^3.10.2",

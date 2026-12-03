@@ -1,34 +1,46 @@
 import type { Level, Market } from "@/lib/types";
 import type { ParsedResume } from "@/lib/parsers";
+import type { PreparedResume } from "@/lib/preprocessing";
 
 export type ScoreInput = {
   parsed: ParsedResume;
   level: Level;
   applyingTo: Market;
-  role: string | null; // a role id from src/data/roles.ts, or null
-  jobAd: string; // pasted job ad text, or ""
+  role: string | null;
+  jobAd: string;
 };
-export type Issue = { message: string; lost: number };
+
+export type PreparedScoreInput = ScoreInput & {
+  prepared: PreparedResume;
+};
+
+export type Issue = {
+  message: string;
+  lost: number;
+};
 
 export type ModuleResult = {
   id: string;
   label: string;
   points: number;
   max: number;
-  issues: Issue[]; // problems, each with the points it cost
-  passed: string[]; // things done well
-  tips: string[]; // advice that doesn't change the score
-  caps?: Cap[]; // limits this module puts on the total score
+  issues: Issue[];
+  passed: string[];
+  tips: string[];
+  caps?: Cap[];
 };
 
 export type CheckResult = {
-  total: number; // 0 to 100
+  total: number;
   band: "good" | "fair" | "poor";
   modules: ModuleResult[];
-  topIssues: (Issue & { module: string })[]; // biggest losses first
-  notes: string[]; // messages about the whole check
-  rawTotal: number; // the score before caps
-  caps: Cap[]; // the caps that actually lowered the score
+  topIssues: (Issue & { module: string })[];
+  notes: string[];
+  rawTotal: number;
+  caps: Cap[];
 };
 
-export type Cap = { max: number; reason: string };
+export type Cap = {
+  max: number;
+  reason: string;
+};

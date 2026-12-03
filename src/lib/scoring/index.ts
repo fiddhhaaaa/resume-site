@@ -7,12 +7,14 @@ import { scoreStructure } from "./structure";
 import { CAP } from "./caps";
 
 import { ParserError } from "@/lib/parsers/validation";
+import { preprocessResume } from "@/lib/preprocessing";
 
 import type {
   Cap,
   CheckResult,
   ModuleResult,
   ScoreInput,
+  PreparedScoreInput,
 } from "./types";
 
 function bandFor(
@@ -83,6 +85,23 @@ export function assertScoringEligibility(
   }
 }
 
+// PREPARE SCORING INPUT
+
+export function prepareScoringInput(
+  input: ScoreInput
+): PreparedScoreInput {
+  assertScoringEligibility(input);
+
+  const prepared = preprocessResume(
+    input.parsed
+  );
+
+  return {
+    ...input,
+    prepared,
+  };
+}
+
 // MANDATORY COLUMN LAYOUT CAP
 
 export function getLayoutCaps(
@@ -131,19 +150,21 @@ export function applyScoreCaps(
 export function runScoring(
   input: ScoreInput
 ): CheckResult {
-  assertScoringEligibility(input);
+  const scoringInput =
+    prepareScoringInput(input);
 
   const notes: string[] = [];
 
   const modules: ModuleResult[] = [
-    scoreReadability(input),
-    scoreContact(input),
-    scoreSections(input),
-    scoreAchievements(input),
-    scoreStructure(input),
+    scoreReadability(scoringInput),
+    scoreContact(scoringInput),
+    scoreSections(scoringInput),
+    scoreAchievements(scoringInput),
+    scoreStructure(scoringInput),
   ];
 
-  const keywords = scoreKeywords(input);
+  const keywords =
+    scoreKeywords(scoringInput);
 
   if (keywords) {
     modules.push(keywords);
@@ -180,7 +201,7 @@ export function runScoring(
     ...modules.flatMap(
       (module) => module.caps ?? []
     ),
-    ...getLayoutCaps(input),
+    ...getLayoutCaps(scoringInput),
   ].sort((a, b) => a.max - b.max);
 
   const total = applyScoreCaps(
