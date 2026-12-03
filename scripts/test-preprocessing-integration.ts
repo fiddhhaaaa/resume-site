@@ -115,14 +115,61 @@ async function main(): Promise<void> {
 
   const mixedResult = runScoring(mixed);
 
+  // Phase 03:
+  // Unassessed header and section structure
+  // points are excluded for verified
+  // non-single-column resumes.
+  //
+  // The expected raw score changes from
+  // 91 to 88. The mandatory maximum
+  // remains 79.
+
   assert.equal(
     mixedResult.rawTotal,
-    91
+    88
   );
 
   assert.equal(
     mixedResult.total,
     79
+  );
+
+  assert.equal(
+    mixedResult.structure?.status,
+    "fail"
+  );
+
+  assert.equal(
+    mixedResult.structure?.maximumScore,
+    79
+  );
+
+  assert.ok(
+    mixedResult.structure?.violations.some(
+      (violation) =>
+        violation.code === "L06_SINGLE_COLUMN"
+    )
+  );
+
+  assert.ok(
+    mixedResult.total <= mixedResult.rawTotal
+  );
+
+  const mixedStructureModule =
+    mixedResult.modules.find(
+      (module) => module.id === "structure"
+    );
+
+  assert.ok(mixedStructureModule);
+
+  assert.equal(
+    mixedStructureModule.points,
+    0
+  );
+
+  assert.equal(
+    mixedStructureModule.max,
+    0
   );
 
   console.log(

@@ -9,6 +9,10 @@ import { CAP } from "./caps";
 import { ParserError } from "@/lib/parsers/validation";
 import { preprocessResume } from "@/lib/preprocessing";
 
+import {
+  validateResumeStructure,
+} from "@/lib/structure";
+
 import type {
   Cap,
   CheckResult,
@@ -103,6 +107,9 @@ export function prepareScoringInput(
 }
 
 // MANDATORY COLUMN LAYOUT CAP
+//
+// Retained as a public helper for existing
+// callers and regression tests.
 
 export function getLayoutCaps(
   input: ScoreInput
@@ -153,6 +160,29 @@ export function runScoring(
   const scoringInput =
     prepareScoringInput(input);
 
+  // Evaluate the mandatory structure once
+  // using the prepared resume.
+
+  const structure =
+    validateResumeStructure({
+      prepared: scoringInput.prepared,
+      level: scoringInput.level,
+      applyingTo: scoringInput.applyingTo,
+    });
+
+  // Never calculate a final score when
+  // mandatory structure is uncertain.
+
+  if (
+    structure.status === "uncertain" ||
+    structure.maximumScore === null
+  ) {
+    throw new ParserError(
+      "UNRELIABLE_EXTRACTION",
+      "Mandatory resume structure could not be reliably verified."
+    );
+  }
+
   const notes: string[] = [];
 
   const modules: ModuleResult[] = [
@@ -160,7 +190,10 @@ export function runScoring(
     scoreContact(scoringInput),
     scoreSections(scoringInput),
     scoreAchievements(scoringInput),
-    scoreStructure(scoringInput),
+    scoreStructure(
+      scoringInput,
+      structure
+    ),
   ];
 
   const keywords =
@@ -178,7 +211,13 @@ export function runScoring(
     "This score is based on the Posting Global Resume Structure Standard and scoring rules. It is not a universal ATS score or a guarantee of employer selection."
   );
 
-  // ATS SCORE CALCULATION
+  if (structure.status === "fail") {
+    notes.push(
+      "The resume does not meet the mandatory structure standard and is not eligible for a score above 79."
+    );
+  }
+
+  // RAW SCORE CALCULATION
 
   const earned = modules.reduce(
     (sum, module) => sum + module.points,
@@ -195,22 +234,32 @@ export function runScoring(
       ? 0
       : Math.round((earned / possible) * 100);
 
-  // INDEPENDENT SCORE CAPS
+  // COLLECT SCORE CAPS
+  //
+  // The structure module already includes
+  // the verified layout cap when applicable.
+  // Do not add the same layout cap twice.
 
-  const allCaps = [
-    ...modules.flatMap(
+  const allCaps = modules
+    .flatMap(
       (module) => module.caps ?? []
-    ),
-    ...getLayoutCaps(scoringInput),
-  ].sort((a, b) => a.max - b.max);
+    )
+    .sort((a, b) => a.max - b.max);
 
-  const total = applyScoreCaps(
-    rawTotal,
-    allCaps
+  // Independently enforce the structure
+  // engine's maximum as a final safeguard.
+
+  const total = Math.min(
+    applyScoreCaps(
+      rawTotal,
+      allCaps
+    ),
+    structure.maximumScore
   );
 
   // Preserve the existing response contract:
-  // report caps that actually restrict the raw score.
+  // report caps that actually restrict
+  // the raw score.
 
   const caps = allCaps.filter(
     (cap) => cap.max < rawTotal
@@ -236,5 +285,6 @@ export function runScoring(
     topIssues,
     caps,
     notes,
+    structure,
   };
 }

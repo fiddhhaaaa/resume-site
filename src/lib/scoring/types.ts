@@ -2,6 +2,10 @@ import type { Level, Market } from "@/lib/types";
 import type { ParsedResume } from "@/lib/parsers";
 import type { PreparedResume } from "@/lib/preprocessing";
 
+import type {
+  StructureValidationResult,
+} from "@/lib/structure";
+
 export type ScoreInput = {
   parsed: ParsedResume;
   level: Level;
@@ -38,6 +42,8 @@ export type CheckResult = {
   notes: string[];
   rawTotal: number;
   caps: Cap[];
+
+  structure?: StructureValidationResult;
 };
 
 export type Cap = {
