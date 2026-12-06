@@ -1,7 +1,4 @@
 import { NextResponse } from "next/server";
-import type postgres from "postgres";
-
-import { db } from "@/lib/db";
 
 import {
   extractResumeText,
@@ -13,23 +10,12 @@ import {
 } from "@/lib/parsers/validation";
 
 import {
-  runScoring,
-} from "@/lib/scoring";
+  scoreAndSaveReport,
+} from "@/lib/cache/scoring-service";
 
-import {
-  randomToken,
-} from "@/lib/tokens";
+import { allow } from "@/lib/rate-limit";
 
-import {
-  allow,
-} from "@/lib/rate-limit";
-
-import {
-  RETENTION,
-} from "@/config/retention";
-
-const MAX_BYTES =
-  PARSER_LIMITS.maxFileBytes;
+const MAX_BYTES = PARSER_LIMITS.maxFileBytes;
 
 // --------------------------------------------------
 // PARSER ERROR RESPONSES
@@ -44,14 +30,12 @@ function parserErrorResponse(
   switch (error.code) {
     case "EMPTY_FILE":
       status = 400;
-      message =
-        "The uploaded file is empty.";
+      message = "The uploaded file is empty.";
       break;
 
     case "FILE_TOO_LARGE":
       status = 413;
-      message =
-        "File is too large (4 MB max).";
+      message = "File is too large (4 MB max).";
       break;
 
     case "UNSUPPORTED_FILE":
@@ -88,7 +72,7 @@ function parserErrorResponse(
 
     case "TOO_MANY_PAGES":
       message =
-        `The document exceeds the supported limit of ${PARSER_LIMITS.maxPdfPages} PDF pages.`;
+        `The document exceeds the supported limit of ${PARSER_LIMITS.maxPdfPages} pages.`;
       break;
 
     case "UNREADABLE_DOCUMENT":
@@ -113,7 +97,6 @@ function parserErrorResponse(
     },
     {
       status,
-
       headers: {
         "Cache-Control": "no-store",
       },
@@ -122,7 +105,7 @@ function parserErrorResponse(
 }
 
 // --------------------------------------------------
-// PREVIEW MESSAGE FORMATTING
+// SHORT PREVIEW MESSAGE
 // --------------------------------------------------
 
 function shortMessage(
@@ -132,19 +115,18 @@ function shortMessage(
     .trim()
     .replace(/\s+/g, " ");
 
-  if (!cleaned) return "";
-
-  const segmenter =
-    new Intl.Segmenter("en", {
+  const segmenter = new Intl.Segmenter(
+    "en",
+    {
       granularity: "sentence",
-    });
-
-  return (
-    Array.from(
-      segmenter.segment(cleaned)
-    )[0]?.segment.trim() ??
-    cleaned
+    }
   );
+
+  const first = Array.from(
+    segmenter.segment(cleaned)
+  )[0];
+
+  return first?.segment.trim() || cleaned;
 }
 
 // --------------------------------------------------
@@ -154,24 +136,29 @@ function shortMessage(
 export async function POST(
   req: Request
 ) {
-  // RATE LIMITING
+  // Rate limiting remains active for both
+  // cached and uncached submissions.
 
   if (
-    !(await allow(
-      req,
-      "check",
-      20,
-      3600
-    ))
+    !(await allow(req, "check", 20, 3600))
   ) {
     return NextResponse.json(
       {
         error:
           "You have checked a lot of resumes. Please try again in an hour.",
       },
-      { status: 429 }
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      }
     );
   }
+
+  // ------------------------------------------------
+  // FORM VALIDATION
+  // ------------------------------------------------
 
   let form: FormData;
 
@@ -180,15 +167,11 @@ export async function POST(
   } catch {
     return NextResponse.json(
       {
-        error:
-          "Invalid upload request.",
-
-        code:
-          "INVALID_FORM_DATA",
+        error: "Invalid upload request.",
+        code: "INVALID_FORM_DATA",
       },
       {
         status: 400,
-
         headers: {
           "Cache-Control": "no-store",
         },
@@ -196,62 +179,65 @@ export async function POST(
     );
   }
 
-  const file =
-    form.get("file");
-
-  const level =
-    form.get("level");
-
-  const applyingTo =
-    form.get("applyingTo");
-
-  // FILE VALIDATION
+  const file = form.get("file");
+  const level = form.get("level");
+  const applyingTo = form.get("applyingTo");
 
   if (!(file instanceof File)) {
     return NextResponse.json(
       {
-        error:
-          "No file uploaded.",
+        error: "No file uploaded.",
       },
-      { status: 400 }
+      {
+        status: 400,
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      }
     );
   }
 
   if (file.size === 0) {
     return NextResponse.json(
       {
-        error:
-          "The uploaded file is empty.",
+        error: "The uploaded file is empty.",
       },
-      { status: 400 }
+      {
+        status: 400,
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      }
     );
   }
 
   if (file.size > MAX_BYTES) {
     return NextResponse.json(
       {
-        error:
-          "File is too large (4 MB max).",
+        error: "File is too large (4 MB max).",
       },
-      { status: 413 }
+      {
+        status: 413,
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      }
     );
   }
 
-  if (
-    !/\.(pdf|docx)$/i.test(
-      file.name
-    )
-  ) {
+  if (!/\.(pdf|docx)$/i.test(file.name)) {
     return NextResponse.json(
       {
-        error:
-          "Please upload a PDF or DOCX file.",
+        error: "Please upload a PDF or DOCX file.",
       },
-      { status: 400 }
+      {
+        status: 400,
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      }
     );
   }
-
-  // CAREER PROFILE VALIDATION
 
   if (
     level !== "fresher" &&
@@ -259,10 +245,14 @@ export async function POST(
   ) {
     return NextResponse.json(
       {
-        error:
-          "Choose your career level.",
+        error: "Choose your career level.",
       },
-      { status: 400 }
+      {
+        status: 400,
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      }
     );
   }
 
@@ -272,40 +262,45 @@ export async function POST(
   ) {
     return NextResponse.json(
       {
-        error:
-          "Choose a country.",
+        error: "Choose a country.",
       },
-      { status: 400 }
+      {
+        status: 400,
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      }
     );
   }
 
-  // Target role detection will be
-  // introduced in a later phase.
+  // Target role selection will be connected
+  // during the occupational intelligence phase.
 
   const roleId = null;
 
-  const rawAd =
-    form.get("jobAd");
+  const rawJobAd = form.get("jobAd");
 
   const jobAd =
-    typeof rawAd === "string"
-      ? rawAd.slice(0, 8000)
+    typeof rawJobAd === "string"
+      ? rawJobAd.slice(0, 8000)
       : "";
 
   try {
+    // ----------------------------------------------
+    // DOCUMENT EXTRACTION
+    // ----------------------------------------------
+
     const buffer = Buffer.from(
       await file.arrayBuffer()
     );
 
-    const parsed =
-      await extractResumeText(
-        buffer,
-        file.name
-      );
+    const parsed = await extractResumeText(
+      buffer,
+      file.name
+    );
 
     if (
-      parsed.reliability.status ===
-      "unreadable"
+      parsed.reliability.status === "unreadable"
     ) {
       throw new ParserError(
         "UNREADABLE_DOCUMENT",
@@ -313,50 +308,35 @@ export async function POST(
       );
     }
 
-    // GENERATE COMPLETE QUALITY REPORT
+    // ----------------------------------------------
+    // SCORING AND REPORT STORAGE
+    // ----------------------------------------------
 
-    const result = runScoring({
-      parsed,
-      level,
-      applyingTo,
-      role: roleId,
-      jobAd,
-    });
+    // The service automatically selects cached or
+    // uncached scoring based on server configuration.
+    //
+    // Every submission receives fresh report
+    // credentials, including cache hits.
 
-    // SAVE COMPLETE REPORT
-
-    let claimId: string;
+    let saved: Awaited<
+      ReturnType<typeof scoreAndSaveReport>
+    >;
 
     try {
-      const sql = db();
-      const id = randomToken();
-
-      await sql`
-        insert into reports (
-          claim_id,
-          token,
-          result,
-          meta,
-          expires_at
-        )
-        values (
-          ${id},
-          ${randomToken()},
-          ${sql.json(
-            result as unknown as postgres.JSONValue
-          )},
-          ${sql.json({
-            applyingTo,
-            level,
-            role: roleId,
-          })},
-          now() + ${RETENTION.unclaimedReportDays} * interval '1 day'
-        )`;
-
-      claimId = id;
-    } catch {
-      // Do not log database error details
-      // that could include customer data.
+      saved = await scoreAndSaveReport(
+        {
+          parsed,
+          level,
+          applyingTo,
+          role: roleId,
+          jobAd,
+        },
+        buffer
+      );
+    } catch (error) {
+      if (error instanceof ParserError) {
+        throw error;
+      }
 
       console.error(
         "Unable to save resume report."
@@ -367,11 +347,23 @@ export async function POST(
           error:
             "Unable to prepare your report. Please try again.",
         },
-        { status: 503 }
+        {
+          status: 503,
+          headers: {
+            "Cache-Control": "no-store",
+          },
+        }
       );
     }
 
-    // CREATE LIMITED PUBLIC PREVIEW
+    const {
+      result,
+      claimId,
+    } = saved;
+
+    // ----------------------------------------------
+    // PUBLIC PREVIEW RECOMMENDATIONS
+    // ----------------------------------------------
 
     const priorityIssues =
       result.topIssues;
@@ -379,64 +371,53 @@ export async function POST(
     const improvementTips =
       result.modules.flatMap(
         (module) =>
-          module.tips.map(
-            (tip) => ({
-              module: module.label,
-              message: tip,
-              lost: 0,
-            })
-          )
+          module.tips.map((tip) => ({
+            module: module.label,
+            message: tip,
+            lost: 0,
+          }))
       );
 
-    const allRecommendations = [
+    const recommendations = [
       ...priorityIssues,
       ...improvementTips,
-    ];
+    ].map((issue) => ({
+      ...issue,
+      message: shortMessage(issue.message),
+    }));
 
     const seen = new Set<string>();
 
-    const recommendations =
-      allRecommendations
-        .map((item) => ({
-          ...item,
+    const uniqueRecommendations =
+      recommendations.filter((issue) => {
+        const key = issue.message
+          .trim()
+          .toLowerCase()
+          .replace(/\s+/g, " ");
 
-          message:
-            shortMessage(
-              item.message
-            ),
-        }))
-        .filter((item) => {
-          const key = item.message
-            .trim()
-            .toLowerCase()
-            .replace(/\s+/g, " ");
+        if (!key || seen.has(key)) {
+          return false;
+        }
 
-          if (
-            !key ||
-            seen.has(key)
-          ) {
-            return false;
-          }
+        seen.add(key);
 
-          seen.add(key);
-
-          return true;
-        });
+        return true;
+      });
 
     const visibleIssues =
-      recommendations.slice(0, 2);
+      uniqueRecommendations.slice(0, 2);
 
-    const lockedIssueCount =
-      Math.min(
-        2,
-        Math.max(
-          0,
-          recommendations.length - 2
-        )
-      );
+    const lockedIssueCount = Math.min(
+      2,
+      Math.max(
+        0,
+        uniqueRecommendations.length - 2
+      )
+    );
 
-    // Public score metadata must explain
-    // provisional scoring and mandatory caps.
+    // ----------------------------------------------
+    // PUBLIC SCORE NOTES
+    // ----------------------------------------------
 
     const publicNotes: string[] = [];
 
@@ -450,8 +431,8 @@ export async function POST(
     }
 
     if (
-      result.qualityPreview
-        ?.structureStatus === "fail"
+      result.qualityPreview?.structureStatus ===
+      "fail"
     ) {
       publicNotes.push(
         `Mandatory structure requirements were not satisfied. Maximum eligible score: ${result.qualityPreview.maximumScore}.`
@@ -462,9 +443,9 @@ export async function POST(
       "This is the Posting Global Resume Quality Score, not a universal ATS score."
     );
 
-    // Only safe summary fields are exposed.
-    // Full relevance recommendations remain
-    // stored in the server-side report.
+    // ----------------------------------------------
+    // PUBLIC RELEVANCE PREVIEW
+    // ----------------------------------------------
 
     const relevancePreview =
       result.relevance
@@ -485,6 +466,16 @@ export async function POST(
               result.relevance.notes,
           }
         : undefined;
+
+    // ----------------------------------------------
+    // PUBLIC RESPONSE
+    // ----------------------------------------------
+
+    // Full quality modules and private report
+    // credentials remain on the server.
+    //
+    // Cache status is deliberately not exposed
+    // through the public API.
 
     const previewResult = {
       total: result.total,
@@ -510,7 +501,6 @@ export async function POST(
     return NextResponse.json(
       {
         kind: parsed.kind,
-
         pages: parsed.pages,
 
         hasReadableText: true,
@@ -544,12 +534,8 @@ export async function POST(
       }
     );
   } catch (error) {
-    if (
-      error instanceof ParserError
-    ) {
-      return parserErrorResponse(
-        error
-      );
+    if (error instanceof ParserError) {
+      return parserErrorResponse(error);
     }
 
     console.error(
@@ -561,12 +547,10 @@ export async function POST(
         error:
           "Something went wrong while processing your resume. Please try again.",
 
-        code:
-          "INTERNAL_ERROR",
+        code: "INTERNAL_ERROR",
       },
       {
         status: 500,
-
         headers: {
           "Cache-Control": "no-store",
         },

@@ -1,24 +1,14 @@
 import { CAP } from "./caps";
-
-import {
-  ParserError,
-} from "@/lib/parsers/validation";
-
-import {
-  preprocessResume,
-} from "@/lib/preprocessing";
-
-import {
-  validateResumeStructure,
-} from "@/lib/structure";
+import { ParserError } from "@/lib/parsers/validation";
+import { preprocessResume } from "@/lib/preprocessing";
+import { validateResumeStructure } from "@/lib/structure";
 
 import {
   runQualityScoring,
+  type QualityResult,
 } from "@/lib/quality";
 
-import {
-  runRelevanceScoring,
-} from "./relevance";
+import { runRelevanceScoring } from "./relevance";
 
 import type {
   Cap,
@@ -26,6 +16,7 @@ import type {
   ModuleResult,
   ScoreInput,
   PreparedScoreInput,
+  RelevanceResult,
 } from "./types";
 
 // --------------------------------------------------
@@ -36,38 +27,29 @@ export function assertScoringEligibility(
   input: ScoreInput
 ): void {
   const { parsed } = input;
-  const { reliability } = parsed;
 
-  if (
-    reliability.status === "unreadable"
-  ) {
+  if (parsed.reliability.status === "unreadable") {
     throw new ParserError(
       "UNREADABLE_DOCUMENT",
       "Insufficient readable text."
     );
   }
 
-  if (
-    reliability.status !== "reliable"
-  ) {
+  if (parsed.reliability.status !== "reliable") {
     throw new ParserError(
       "UNRELIABLE_EXTRACTION",
       "Resume extraction could not be reliably verified."
     );
   }
 
-  if (
-    !reliability.readingOrderReliable
-  ) {
+  if (!parsed.reliability.readingOrderReliable) {
     throw new ParserError(
       "UNRELIABLE_EXTRACTION",
       "Resume reading order could not be verified."
     );
   }
 
-  if (
-    !reliability.physicalLinesVerified
-  ) {
+  if (!parsed.reliability.physicalLinesVerified) {
     throw new ParserError(
       "UNRELIABLE_EXTRACTION",
       "Physical line placement could not be verified."
@@ -75,8 +57,7 @@ export function assertScoringEligibility(
   }
 
   if (
-    parsed.detailedLayout.columns
-      .status === "unknown" ||
+    parsed.detailedLayout.columns.status === "unknown" ||
     !parsed.layoutKind ||
     parsed.layoutKind === "unknown" ||
     parsed.columnCount == null
@@ -87,11 +68,9 @@ export function assertScoringEligibility(
     );
   }
 
-  const nonEmptyLines =
-    parsed.lines.filter(
-      (line) =>
-        line.text.trim().length > 0
-    );
+  const nonEmptyLines = parsed.lines.filter(
+    (line) => line.text.trim().length > 0
+  );
 
   if (nonEmptyLines.length < 8) {
     throw new ParserError(
@@ -102,7 +81,7 @@ export function assertScoringEligibility(
 }
 
 // --------------------------------------------------
-// PREPROCESSING
+// PREPARE SCORING INPUT
 // --------------------------------------------------
 
 export function prepareScoringInput(
@@ -110,8 +89,7 @@ export function prepareScoringInput(
 ): PreparedScoreInput {
   assertScoringEligibility(input);
 
-  const prepared =
-    preprocessResume(input.parsed);
+  const prepared = preprocessResume(input.parsed);
 
   return {
     ...input,
@@ -120,7 +98,7 @@ export function prepareScoringInput(
 }
 
 // --------------------------------------------------
-// LEGACY PUBLIC CAP HELPERS
+// LEGACY LAYOUT CAP SUPPORT
 // --------------------------------------------------
 
 export function getLayoutCaps(
@@ -129,18 +107,13 @@ export function getLayoutCaps(
   const { parsed } = input;
 
   const verifiedMultiColumn =
-    parsed.reliability.status ===
-      "reliable" &&
-    parsed.reliability
-      .physicalLinesVerified &&
-    parsed.reliability
-      .readingOrderReliable &&
-    parsed.detailedLayout.columns
-      .status === "detected" &&
+    parsed.reliability.status === "reliable" &&
+    parsed.reliability.physicalLinesVerified &&
+    parsed.reliability.readingOrderReliable &&
+    parsed.detailedLayout.columns.status === "detected" &&
     (parsed.columnCount ?? 0) > 1 &&
     (
-      parsed.layoutKind ===
-        "multi-column" ||
+      parsed.layoutKind === "multi-column" ||
       parsed.layoutKind === "mixed"
     );
 
@@ -151,7 +124,6 @@ export function getLayoutCaps(
   return [
     {
       max: CAP.nonSingleColumn,
-
       reason:
         "A verified non-single-column layout was detected. Under the Posting Global Resume Structure Standard, multi-column and mixed-layout resumes have a maximum score of 79. Use a single-column layout to become eligible for a higher score.",
     },
@@ -164,37 +136,22 @@ export function applyScoreCaps(
 ): number {
   return Math.min(
     rawTotal,
-    ...caps.map(
-      (cap) => cap.max
-    )
+    ...caps.map((cap) => cap.max)
   );
 }
 
 // --------------------------------------------------
-// MAIN SCORING ENGINE
+// INDEPENDENT QUALITY SCORING
 // --------------------------------------------------
 
-export function runScoring(
-  input: ScoreInput
-): CheckResult {
-  // Phase 01 and Phase 02.
-
-  const scoringInput =
-    prepareScoringInput(input);
-
-  // Phase 03.
-
-  const structure =
-    validateResumeStructure({
-      prepared:
-        scoringInput.prepared,
-
-      level:
-        scoringInput.level,
-
-      applyingTo:
-        scoringInput.applyingTo,
-    });
+export function calculateQuality(
+  input: PreparedScoreInput
+): QualityResult {
+  const structure = validateResumeStructure({
+    prepared: input.prepared,
+    level: input.level,
+    applyingTo: input.applyingTo,
+  });
 
   if (
     structure.status === "uncertain" ||
@@ -206,29 +163,69 @@ export function runScoring(
     );
   }
 
-  // Phase 04: independent quality score.
-  //
-  // Target role and job description are
-  // intentionally not passed to this engine.
-
   const quality = runQualityScoring({
-    prepared:
-      scoringInput.prepared,
-
+    prepared: input.prepared,
     structure,
-
-    level:
-      scoringInput.level,
-
-    applyingTo:
-      scoringInput.applyingTo,
+    level: input.level,
+    applyingTo: input.applyingTo,
   });
+
+  assertQualityResult(quality);
+
+  return quality;
+}
+
+// --------------------------------------------------
+// QUALITY RESULT ELIGIBILITY
+// --------------------------------------------------
+
+export function assertQualityResult(
+  quality: QualityResult
+): void {
+  if (
+    quality.status === "unscorable" ||
+    quality.finalScore === null ||
+    quality.rawScore === null ||
+    quality.band === null ||
+    quality.structure.status === "uncertain" ||
+    quality.structure.maximumScore === null
+  ) {
+    throw new ParserError(
+      "UNRELIABLE_EXTRACTION",
+      "Insufficient reliable evidence for a resume quality score."
+    );
+  }
+}
+
+// --------------------------------------------------
+// INDEPENDENT RELEVANCE SCORING
+// --------------------------------------------------
+
+export function calculateRelevance(
+  input: ScoreInput
+): RelevanceResult {
+  return runRelevanceScoring(input);
+}
+
+// --------------------------------------------------
+// ASSEMBLE COMPLETE REPORT
+// --------------------------------------------------
+
+export function assembleScoringResult(
+  quality: QualityResult,
+  relevance: RelevanceResult
+): CheckResult {
+  assertQualityResult(quality);
+
+  const structure = quality.structure;
 
   if (
     quality.status === "unscorable" ||
     quality.finalScore === null ||
     quality.rawScore === null ||
-    quality.band === null
+    quality.band === null ||
+    structure.status === "uncertain" ||
+    structure.maximumScore === null
   ) {
     throw new ParserError(
       "UNRELIABLE_EXTRACTION",
@@ -236,69 +233,41 @@ export function runScoring(
     );
   }
 
-  // Separate preliminary relevance estimate.
-
-  const relevance =
-    runRelevanceScoring(scoringInput);
-
-  // Preserve existing report module fields.
-  //
-  // Configured and assessed maximums are
-  // retained separately.
-
   const modules: ModuleResult[] =
-    quality.modules.map(
-      (module) => ({
-        id: module.id,
-        label: module.label,
+    quality.modules.map((module) => ({
+      id: module.id,
+      label: module.label,
+      points: module.points,
+      max: module.max,
+      assessedMax: module.assessedMax,
+      unassessedMax: module.unassessedMax,
+      coverage: module.coverage,
 
-        points: module.points,
-        max: module.max,
-
-        assessedMax:
-          module.assessedMax,
-
-        unassessedMax:
-          module.unassessedMax,
-
-        coverage:
-          module.coverage,
-
-        issues:
-          module.issues.map(
-            (issue) => ({
-              message: issue.message,
-              lost: issue.lost,
-            })
-          ),
-
-        passed: module.passed,
-        tips: module.tips,
-      })
-    );
-
-  const caps: Cap[] =
-    quality.caps
-      .filter(
-        (cap) =>
-          cap.max <
-          quality.rawScore!
-      )
-      .map(
-        (cap) => ({
-          max: cap.max,
-          reason: cap.reason,
-        })
-      );
-
-  const topIssues =
-    quality.topIssues.map(
-      (issue) => ({
+      issues: module.issues.map((issue) => ({
         message: issue.message,
         lost: issue.lost,
-        module: issue.module,
-      })
-    );
+      })),
+
+      passed: module.passed,
+      tips: module.tips,
+    }));
+
+  const caps = quality.caps
+    .filter(
+      (cap) => cap.max < quality.rawScore!
+    )
+    .map((cap) => ({
+      max: cap.max,
+      reason: cap.reason,
+    }));
+
+  const topIssues = quality.topIssues.map(
+    (issue) => ({
+      message: issue.message,
+      lost: issue.lost,
+      module: issue.module,
+    })
+  );
 
   const notes = [
     ...quality.notes,
@@ -307,12 +276,8 @@ export function runScoring(
   ];
 
   return {
-    // Existing compatibility fields.
-
     total: quality.finalScore,
-
     rawTotal: quality.rawScore,
-
     band: quality.band,
 
     modules,
@@ -320,40 +285,42 @@ export function runScoring(
     caps,
     notes,
 
-    // Full mandatory structure result.
-
     structure,
-
-    // Full quality report.
-
     quality,
-
-    // Public quality metadata.
 
     qualityPreview: {
       name: quality.name,
-
       version: quality.version,
-
       status: quality.status,
-
       coverage: quality.coverage,
-
-      assessedMax:
-        quality.assessedMax,
-
-      unassessedMax:
-        quality.unassessedMax,
-
-      structureStatus:
-        structure.status,
-
-      maximumScore:
-        structure.maximumScore,
+      assessedMax: quality.assessedMax,
+      unassessedMax: quality.unassessedMax,
+      structureStatus: structure.status,
+      maximumScore: structure.maximumScore,
     },
-
-    // Independent keyword result.
 
     relevance,
   };
+}
+
+// --------------------------------------------------
+// STANDARD SCORING ENTRY POINT
+// --------------------------------------------------
+
+export function runScoring(
+  input: ScoreInput
+): CheckResult {
+  const scoringInput =
+    prepareScoringInput(input);
+
+  const quality =
+    calculateQuality(scoringInput);
+
+  const relevance =
+    calculateRelevance(scoringInput);
+
+  return assembleScoringResult(
+    quality,
+    relevance
+  );
 }

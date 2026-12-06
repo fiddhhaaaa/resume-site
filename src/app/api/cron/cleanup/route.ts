@@ -1,39 +1,144 @@
 import { NextResponse } from "next/server";
-import { RETENTION } from "@/config/retention";
+
+import {
+  RETENTION,
+} from "@/config/retention";
+
 import { db } from "@/lib/db";
 
+import {
+  deleteExpiredScoringCache,
+} from "@/lib/cache/store";
+
 export async function GET(req: Request) {
-  // Only Vercel's scheduler knows this secret
+  // Only Vercel's scheduler knows this secret.
+
   const secret = process.env.CRON_SECRET;
-  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
-    return new Response("Unauthorized", { status: 401 });
+
+  if (
+    !secret ||
+    req.headers.get("authorization") !==
+      `Bearer ${secret}`
+  ) {
+    return new Response(
+      "Unauthorized",
+      { status: 401 }
+    );
   }
 
   const sql = db();
 
-  // Reports past their expiry date
-  const reports = await sql`delete from reports where expires_at < now()`;
+  // Reports past their expiry date.
 
-  // Anonymous abuse-limit records
-  const events = await sql`delete from rate_events where at < now() - interval '2 days'`;
+  const reports = await sql`
+    DELETE FROM reports
 
-  // Orders nobody paid for
+    WHERE expires_at <= now()
+  `;
+
+  // Anonymous abuse-limit records.
+
+  const events = await sql`
+    DELETE FROM rate_events
+
+    WHERE at < now() - interval '2 days'
+  `;
+
+  // Orders nobody paid for.
+
   const unpaid = await sql`
-    delete from orders
-    where status = 'pending'
-      and created_at < now() - ${RETENTION.unpaidOrderDays} * interval '1 day'`;
+    DELETE FROM orders
 
-  // Resume and delivered files, a set time after delivery. The order record stays.
+    WHERE status = 'pending'
+
+      AND created_at <
+        now() -
+        ${RETENTION.unpaidOrderDays}
+        * interval '1 day'
+  `;
+
+  // Resume and delivered files.
+  // The order record remains.
+
   const files = await sql`
-    update orders set resume_data = null, delivery_data = null
-    where status = 'delivered'
-      and delivered_at < now() - ${RETENTION.filesAfterDeliveryDays} * interval '1 day'
-      and (resume_data is not null or delivery_data is not null)`;
+    UPDATE orders
 
-  return NextResponse.json({
-    reports: reports.count,
-    rateEvents: events.count,
-    unpaidOrders: unpaid.count,
-    files: files.count,
-  });
+    SET
+      resume_data = null,
+      delivery_data = null
+
+    WHERE status = 'delivered'
+
+      AND delivered_at <
+        now() -
+        ${RETENTION.filesAfterDeliveryDays}
+        * interval '1 day'
+
+      AND (
+        resume_data IS NOT NULL
+
+        OR delivery_data IS NOT NULL
+      )
+  `;
+
+  // Temporary encrypted scoring cache.
+  //
+  // Check whether the migration exists,
+  // allowing safe deployment while caching
+  // is not yet installed in production.
+
+  let cacheEntries = 0;
+
+  let cacheCleanupStatus:
+    | "completed"
+    | "not-installed"
+    | "failed" = "not-installed";
+
+  try {
+    const tables = await sql<
+      { installed: boolean }[]
+    >`
+      SELECT
+        to_regclass(
+          'public.scoring_cache'
+        ) IS NOT NULL AS installed
+    `;
+
+    if (tables[0]?.installed) {
+      cacheEntries =
+        await deleteExpiredScoringCache();
+
+      cacheCleanupStatus = "completed";
+    }
+
+  } catch {
+    cacheCleanupStatus = "failed";
+
+    console.error(
+      "[scoring-cache] Scheduled cleanup failed."
+    );
+  }
+
+  return NextResponse.json(
+    {
+      reports: reports.count,
+
+      rateEvents: events.count,
+
+      unpaidOrders: unpaid.count,
+
+      files: files.count,
+
+      cacheEntries,
+
+      cacheCleanupStatus,
+    },
+
+    {
+      status:
+        cacheCleanupStatus === "failed"
+          ? 500
+          : 200,
+    }
+  );
 }

@@ -1,8 +1,25 @@
-// How long we keep things. The privacy page reads these numbers, so the
-// text always matches what the site really does. Your client should confirm them.
+// Central data retention configuration.
+//
+// The privacy policy reads these values
+// so published retention periods remain
+// consistent with application behavior.
+
 export const RETENTION = {
-  filesAfterDeliveryDays: 90, // customer resume and finished resume files
-  unpaidOrderDays: 7, // orders that were never paid
-  unclaimedReportDays: 7, // a check nobody asked to be emailed
-  emailedReportDays: 30, // a report that was emailed
+  // Customer resume and finished resume files.
+  filesAfterDeliveryDays: 90,
+
+  // Orders that were never paid.
+  unpaidOrderDays: 7,
+
+  // Resume checks nobody requested by email.
+  unclaimedReportDays: 7,
+
+  // Reports requested by email.
+  emailedReportDays: 30,
+
+  // Temporary encrypted scoring calculations.
+  //
+  // Reading a cache entry must never
+  // extend its expiration.
+  scoringCacheHours: 24,
 } as const;

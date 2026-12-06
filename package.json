@@ -22,7 +22,9 @@
     "test:structure-integration": "tsx scripts/test-structure-integration.ts",
     "test:quality-foundation": "tsx scripts/test-quality-foundation.ts",
     "test:quality-modules": "tsx scripts/test-quality-modules.ts",
-    "test:quality-integration": "tsx scripts/test-quality-integration.ts"
+    "test:quality-integration": "tsx scripts/test-quality-integration.ts",
+    "test:cache-foundation": "tsx scripts/test-cache-foundation.ts",
+    "test:cache-storage": "tsx scripts/test-cache-storage.ts"
   },
   "dependencies": {
     "jszip": "^3.10.2",

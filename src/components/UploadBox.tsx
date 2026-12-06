@@ -172,8 +172,6 @@ export default function UploadBox() {
   const [applyingTo, setApplyingTo] =
     useState<Market | null>(null);
 
-  const [jobAd, setJobAd] = useState("");
-  const [showDetails, setShowDetails] = useState(false);
 
   const [loading, setLoading] = useState(false);
 
@@ -216,8 +214,6 @@ export default function UploadBox() {
     setLockedIssueCount(0);
     setLevel(null);
     setApplyingTo(null);
-    setJobAd("");
-    setShowDetails(false);
 
     if (inputRef.current) {
       inputRef.current.value = "";
@@ -296,7 +292,6 @@ export default function UploadBox() {
       body.append("file", file);
       body.append("level", level);
       body.append("applyingTo", applyingTo);
-      body.append("jobAd", jobAd);
 
       const res = await fetch("/api/check", {
         method: "POST",
@@ -684,75 +679,12 @@ export default function UploadBox() {
               <div className="animate-fade-up">
 
                 <h3 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">
-                  Let&apos;s personalize your analysis.
+                  Ready to analyze your resume?
                 </h3>
 
                 <p className="mt-3 text-sm leading-relaxed text-zinc-500">
-                  Optionally add a job description for more
-                  accurate keyword analysis.
+                  Review your career profile and start your personalized resume analysis.
                 </p>
-
-                {/* OPTIONAL JOB DESCRIPTION */}
-
-                <div className="mt-5 rounded-xl border border-zinc-200">
-
-                  <button
-                    type="button"
-                    aria-expanded={showDetails}
-                    aria-controls="optional-job-details"
-                    disabled={loading}
-                    onClick={() =>
-                      setShowDetails((previous) => !previous)
-                    }
-                    className="flex w-full items-center justify-between gap-3 p-3.5 text-left"
-                  >
-                    <span className="min-w-0">
-
-                      <span className="block text-sm font-semibold text-primary">
-                        Add job description
-                      </span>
-
-                      <span className="mt-1 block text-xs text-zinc-500">
-                        Optional · More accurate keyword analysis
-                      </span>
-
-                    </span>
-
-                    <Icon
-                      name={showDetails ? "minus" : "plus"}
-                      className="h-5 w-5 shrink-0 text-primary"
-                    />
-                  </button>
-
-                  {showDetails && (
-                    <div
-                      id="optional-job-details"
-                      className="border-t border-zinc-100 p-3.5"
-                    >
-                      <label htmlFor="jobAd" className="sr-only">
-                        Job description
-                      </label>
-
-                      <textarea
-                        id="jobAd"
-                        value={jobAd}
-                        disabled={loading}
-                        onChange={(event) =>
-                          setJobAd(event.target.value)
-                        }
-                        maxLength={8000}
-                        rows={4}
-                        placeholder="Paste the job description here..."
-                        className="form-input resize-y !text-base"
-                      />
-
-                      <p className="mt-1 text-right text-xs text-zinc-400">
-                        {jobAd.length.toLocaleString()} / 8,000
-                      </p>
-                    </div>
-                  )}
-
-                </div>
 
                 {/* ANALYSIS SUMMARY */}
                 <div className="mt-7 rounded-2xl border border-purple-100 bg-lavender p-5">
