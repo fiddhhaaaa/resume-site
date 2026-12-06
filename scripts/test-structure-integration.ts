@@ -28,6 +28,7 @@ function test(
 ): void {
   callback();
   passed++;
+
   console.log(`PASS - ${name}`);
 }
 
@@ -67,6 +68,7 @@ async function loadInput(
  * This does not independently verify
  * the physical geometry of a PDF.
  */
+
 function withLines(
   original: ParsedResume,
   values: string[]
@@ -97,6 +99,8 @@ async function main(): Promise<void> {
     "\nPOSTING GLOBAL - STRUCTURE SCORING INTEGRATION TESTS\n"
   );
 
+  // LOAD ACTUAL RESUME FIXTURES
+
   const standard = await loadInput(
     "single-column/T01_standard.pdf"
   );
@@ -125,6 +129,8 @@ async function main(): Promise<void> {
     "docx/T14_standard.docx"
   );
 
+  // SYNTHETIC RESUME CONTENT
+
   const base = [
     "ASHA TEST",
     "Data Analyst",
@@ -149,13 +155,17 @@ async function main(): Promise<void> {
   ): ScoreInput {
     return {
       ...standard,
+
       level,
+
       parsed: withLines(
         standard.parsed,
         values
       ),
     };
   }
+
+  // GENERATE BASELINE REPORTS
 
   const standardResult =
     runScoring(standard);
@@ -169,14 +179,27 @@ async function main(): Promise<void> {
   const twoColumnResult =
     runScoring(twoColumns);
 
+  // I01 - STRUCTURE RESULT CONTRACT
+
   test(
     "I01 - Full scoring result includes structure validation",
     () => {
       assert.ok(
         standardResult.structure
       );
+
+      assert.ok(
+        standardResult.quality
+      );
+
+      assert.deepEqual(
+        standardResult.quality.structure,
+        standardResult.structure
+      );
     }
   );
+
+  // I02 - STANDARD STRUCTURE
 
   test(
     "I02 - Standard PDF passes structure",
@@ -190,18 +213,57 @@ async function main(): Promise<void> {
         standardResult.structure?.maximumScore,
         100
       );
-    }
-  );
 
-  test(
-    "I03 - Standard PDF score remains 91",
-    () => {
       assert.equal(
-        standardResult.total,
-        91
+        standardResult.structure?.eligibleForHigherScore,
+        true
       );
     }
   );
+
+  // I03 - PHASE 04 QUALITY BASELINE
+
+  test(
+    "I03 - Standard PDF quality score matches version 1.0.0 baseline",
+    () => {
+      assert.equal(
+        standardResult.quality?.version,
+        "1.0.0"
+      );
+
+      assert.equal(
+        standardResult.total,
+        96
+      );
+
+      assert.equal(
+        standardResult.rawTotal,
+        96
+      );
+
+      assert.equal(
+        standardResult.quality?.coverage,
+        94
+      );
+
+      assert.equal(
+        standardResult.quality?.status,
+        "provisional"
+      );
+
+      assert.equal(
+        standardResult.total,
+        standardResult.quality?.finalScore
+      );
+
+      assert.ok(
+        standardResult.total <=
+          standardResult.rawTotal
+      );
+    }
+  );
+
+  // I04 - CONTACT FORMAT EQUIVALENCE
 
   test(
     "I04 - Separate contact lines receive equal score",
@@ -215,8 +277,15 @@ async function main(): Promise<void> {
         separateResult.total,
         standardResult.total
       );
+
+      assert.equal(
+        separateResult.quality?.coverage,
+        standardResult.quality?.coverage
+      );
     }
   );
+
+  // I05 - FULL STRUCTURE POINTS
 
   test(
     "I05 - Passing structure receives full applicable structure points",
@@ -228,14 +297,35 @@ async function main(): Promise<void> {
         );
 
       assert.ok(module);
-      assert.ok(module.max > 0);
+
+      assert.equal(
+        module.max,
+        10
+      );
 
       assert.equal(
         module.points,
         module.max
       );
+
+      assert.equal(
+        module.assessedMax,
+        10
+      );
+
+      assert.equal(
+        module.unassessedMax,
+        0
+      );
+
+      assert.equal(
+        module.coverage,
+        100
+      );
     }
   );
+
+  // I06 - MIXED-LAYOUT STRUCTURE FAILURE
 
   test(
     "I06 - Mixed layout fails structure",
@@ -249,22 +339,52 @@ async function main(): Promise<void> {
         mixedResult.structure?.maximumScore,
         79
       );
+
+      assert.equal(
+        mixedResult.structure?.eligibleForHigherScore,
+        false
+      );
+
+      assert.ok(
+        mixedResult.structure?.violations.some(
+          (item) =>
+            item.code === "L06_SINGLE_COLUMN"
+        )
+      );
     }
   );
+
+  // I07 - MIXED-LAYOUT SCORE CAP
 
   test(
     "I07 - Mixed layout cannot exceed 79",
     () => {
-      assert.ok(
-        mixedResult.total <= 79
+      assert.equal(
+        mixedResult.rawTotal,
+        91
+      );
+
+      assert.equal(
+        mixedResult.total,
+        79
       );
 
       assert.ok(
         mixedResult.total <=
           mixedResult.rawTotal
       );
+
+      assert.ok(
+        mixedResult.quality?.caps.some(
+          (cap) =>
+            cap.code === "NON_SINGLE_COLUMN" &&
+            cap.max === 79
+        )
+      );
     }
   );
+
+  // I08 - TWO-COLUMN SCORE CAP
 
   test(
     "I08 - Two-column layout cannot exceed 79",
@@ -274,14 +394,31 @@ async function main(): Promise<void> {
         "fail"
       );
 
+      assert.equal(
+        twoColumnResult.structure?.maximumScore,
+        79
+      );
+
       assert.ok(
         twoColumnResult.total <= 79
+      );
+
+      assert.ok(
+        twoColumnResult.total <=
+          twoColumnResult.rawTotal
+      );
+
+      assert.equal(
+        twoColumnResult.total,
+        72
       );
     }
   );
 
+  // I09 - UNASSESSED STRUCTURE CRITERIA
+
   test(
-    "I09 - Unassessed multi-column structure is not assigned points",
+    "I09 - Unassessed multi-column structure retains configured weight without awarding points",
     () => {
       const module =
         mixedResult.modules.find(
@@ -291,10 +428,60 @@ async function main(): Promise<void> {
 
       assert.ok(module);
 
-      assert.equal(module.points, 0);
-      assert.equal(module.max, 0);
+      assert.equal(
+        module.points,
+        0
+      );
+
+      assert.equal(
+        module.max,
+        10
+      );
+
+      assert.equal(
+        module.assessedMax,
+        0
+      );
+
+      assert.equal(
+        module.unassessedMax,
+        10
+      );
+
+      assert.equal(
+        module.coverage,
+        0
+      );
+
+      assert.equal(
+        mixedResult.quality?.coverage,
+        84
+      );
+
+      assert.equal(
+        mixedResult.quality?.status,
+        "provisional"
+      );
+
+      const qualityModule =
+        mixedResult.quality?.modules.find(
+          (item) =>
+            item.id === "structure"
+        );
+
+      assert.ok(qualityModule);
+
+      assert.ok(
+        qualityModule.criteria.every(
+          (criterion) =>
+            criterion.status === "unassessed" &&
+            criterion.points === null
+        )
+      );
     }
   );
+
+  // I10 - CONTACT ORDER
 
   test(
     "I10 - Reversed contact order enforces structure cap",
@@ -313,7 +500,9 @@ async function main(): Promise<void> {
         "fail"
       );
 
-      assert.ok(result.total <= 79);
+      assert.ok(
+        result.total <= 79
+      );
 
       assert.ok(
         result.structure?.violations.some(
@@ -324,13 +513,17 @@ async function main(): Promise<void> {
     }
   );
 
+  // I11 - ADDITIONAL SECTION ORDER
+
   test(
     "I11 - Additional sections before education enforce cap",
     () => {
       const values = [
         ...base.slice(0, 12),
+
         "Certifications",
         "Data Analytics Fundamentals",
+
         ...base.slice(12),
       ];
 
@@ -343,17 +536,21 @@ async function main(): Promise<void> {
         "fail"
       );
 
-      assert.ok(result.total <= 79);
+      assert.ok(
+        result.total <= 79
+      );
 
       assert.ok(
         result.structure?.violations.some(
           (item) =>
             item.code ===
-              "S09_ADDITIONAL_AFTER_EDUCATION"
+            "S09_ADDITIONAL_AFTER_EDUCATION"
         )
       );
     }
   );
+
+  // I12 - EMPTY MANDATORY SECTION
 
   test(
     "I12 - Empty mandatory summary enforces cap",
@@ -371,17 +568,21 @@ async function main(): Promise<void> {
         "fail"
       );
 
-      assert.ok(result.total <= 79);
+      assert.ok(
+        result.total <= 79
+      );
 
       assert.ok(
         result.structure?.violations.some(
           (item) =>
             item.code ===
-              "S01_SUMMARY_CONTENT"
+            "S01_SUMMARY_CONTENT"
         )
       );
     }
   );
+
+  // I13 - FRESHER TITLE OPTIONAL
 
   test(
     "I13 - Fresher without job title passes structure",
@@ -401,6 +602,8 @@ async function main(): Promise<void> {
     }
   );
 
+  // I14 - EXPERIENCED TITLE REQUIRED
+
   test(
     "I14 - Experienced candidate without title fails",
     () => {
@@ -417,9 +620,13 @@ async function main(): Promise<void> {
         "fail"
       );
 
-      assert.ok(result.total <= 79);
+      assert.ok(
+        result.total <= 79
+      );
     }
   );
+
+  // I15 - UNRELIABLE EXTRACTION
 
   test(
     "I15 - Unreliable extraction blocks scoring",
@@ -433,6 +640,8 @@ async function main(): Promise<void> {
     }
   );
 
+  // I16 - UNREADABLE PDF
+
   test(
     "I16 - Unreadable PDF blocks scoring",
     () => {
@@ -444,6 +653,8 @@ async function main(): Promise<void> {
       );
     }
   );
+
+  // I17 - UNVERIFIED DOCX
 
   test(
     "I17 - Unverified DOCX blocks scoring",
@@ -457,11 +668,14 @@ async function main(): Promise<void> {
     }
   );
 
+  // I18 - INCONSISTENT LAYOUT METADATA
+
   test(
     "I18 - Inconsistent layout blocks scoring",
     () => {
       const input: ScoreInput = {
         ...standard,
+
         parsed: {
           ...standard.parsed,
           columnCount: 2,
@@ -476,6 +690,8 @@ async function main(): Promise<void> {
       );
     }
   );
+
+  // I19 - SCORE CAP SAFEGUARD
 
   test(
     "I19 - Score cap never increases a lower score",
@@ -495,6 +711,8 @@ async function main(): Promise<void> {
     }
   );
 
+  // I20 - DETERMINISTIC REPEATABILITY
+
   test(
     "I20 - Scoring remains deterministic",
     () => {
@@ -505,6 +723,8 @@ async function main(): Promise<void> {
     }
   );
 
+  // SCORE VERIFICATION TABLE
+
   console.log(
     "\nSCORE VERIFICATION"
   );
@@ -512,39 +732,78 @@ async function main(): Promise<void> {
   console.table([
     {
       fixture: "T01",
+
       structure:
         standardResult.structure?.status,
+
       rawScore:
         standardResult.rawTotal,
+
       finalScore:
         standardResult.total,
+
+      coverage:
+        standardResult.quality?.coverage,
+
+      status:
+        standardResult.quality?.status,
     },
+
     {
       fixture: "T10",
+
       structure:
         separateResult.structure?.status,
+
       rawScore:
         separateResult.rawTotal,
+
       finalScore:
         separateResult.total,
+
+      coverage:
+        separateResult.quality?.coverage,
+
+      status:
+        separateResult.quality?.status,
     },
+
     {
       fixture: "T04",
+
       structure:
         twoColumnResult.structure?.status,
+
       rawScore:
         twoColumnResult.rawTotal,
+
       finalScore:
         twoColumnResult.total,
+
+      coverage:
+        twoColumnResult.quality?.coverage,
+
+      status:
+        twoColumnResult.quality?.status,
     },
+
     {
       fixture: "T11",
+
       structure:
         mixedResult.structure?.status,
+
       rawScore:
         mixedResult.rawTotal,
+
       finalScore:
         mixedResult.total,
+
+      coverage:
+        mixedResult.quality?.coverage,
+
+      status:
+        mixedResult.quality?.status,
     },
   ]);
 

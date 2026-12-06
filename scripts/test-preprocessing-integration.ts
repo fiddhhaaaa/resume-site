@@ -54,6 +54,8 @@ async function main(): Promise<void> {
   const prepared =
     prepareScoringInput(standard);
 
+  // I01 - HEADER EXTRACTION
+
   assert.equal(
     prepared.prepared.header.name?.value,
     "ASHA TEST"
@@ -63,6 +65,8 @@ async function main(): Promise<void> {
     "PASS - I01 - Prepared header available"
   );
 
+  // I02 - ORIGINAL PARSER RESULT
+
   assert.strictEqual(
     prepared.prepared.original,
     standard.parsed
@@ -71,6 +75,8 @@ async function main(): Promise<void> {
   console.log(
     "PASS - I02 - Original parser result preserved"
   );
+
+  // I03 - SECTIONS AND DATES
 
   assert.ok(
     prepared.prepared.sections.length > 0
@@ -84,54 +90,116 @@ async function main(): Promise<void> {
     "PASS - I03 - Sections and dates available"
   );
 
+  // I04 - PHASE 04 QUALITY SCORE
+
   const standardResult =
     runScoring(standard);
 
   assert.equal(
+    standardResult.quality?.version,
+    "1.0.0"
+  );
+
+  assert.equal(
     standardResult.total,
-    91
+    96
+  );
+
+  assert.equal(
+    standardResult.rawTotal,
+    96
+  );
+
+  assert.equal(
+    standardResult.quality?.coverage,
+    94
+  );
+
+  assert.equal(
+    standardResult.quality?.status,
+    "provisional"
+  );
+
+  assert.equal(
+    standardResult.total,
+    standardResult.quality?.finalScore
+  );
+
+  assert.equal(
+    standardResult.structure?.status,
+    "pass"
   );
 
   console.log(
-    "PASS - I04 - Standard PDF score unchanged"
+    "PASS - I04 - Standard PDF quality score verified"
   );
+
+  // I05 - CONTACT FORMAT EQUIVALENCE
 
   const separate = await loadInput(
     "single-column/T10_wrong_contact.pdf"
   );
 
+  const separateResult =
+    runScoring(separate);
+
   assert.equal(
-    runScoring(separate).total,
+    separateResult.total,
     standardResult.total
   );
 
-  console.log(
-    "PASS - I05 - Separate contact lines score unchanged"
+  assert.equal(
+    separateResult.quality?.coverage,
+    standardResult.quality?.coverage
   );
+
+  assert.equal(
+    separateResult.structure?.status,
+    "pass"
+  );
+
+  console.log(
+    "PASS - I05 - Separate contact lines receive equal quality score"
+  );
+
+  // I06 - MIXED-LAYOUT SAFEGUARDS
 
   const mixed = await loadInput(
     "mixed-layout/T11_mixed_pages.pdf"
   );
 
-  const mixedResult = runScoring(mixed);
+  const mixedResult =
+    runScoring(mixed);
 
-  // Phase 03:
-  // Unassessed header and section structure
-  // points are excluded for verified
-  // non-single-column resumes.
+  // Phase 04 quality scoring:
   //
-  // The expected raw score changes from
-  // 91 to 88. The mandatory maximum
-  // remains 79.
+  // Raw quality score: 91
+  // Final quality score: 79
+  // Assessment coverage: 84%
+  //
+  // Unassessed structure criteria retain
+  // their configured maximum of 10.
+  //
+  // Their assessed maximum remains zero.
 
   assert.equal(
     mixedResult.rawTotal,
-    88
+    91
   );
 
   assert.equal(
     mixedResult.total,
     79
+  );
+
+  assert.equal(
+    mixedResult.quality?.coverage,
+    84
+  );
+
+  assert.equal(
+    mixedResult.quality?.status,
+    "provisional"
   );
 
   assert.equal(
@@ -155,9 +223,18 @@ async function main(): Promise<void> {
     mixedResult.total <= mixedResult.rawTotal
   );
 
+  assert.ok(
+    mixedResult.quality?.caps.some(
+      (cap) =>
+        cap.code === "NON_SINGLE_COLUMN" &&
+        cap.max === 79
+    )
+  );
+
   const mixedStructureModule =
     mixedResult.modules.find(
-      (module) => module.id === "structure"
+      (module) =>
+        module.id === "structure"
     );
 
   assert.ok(mixedStructureModule);
@@ -169,12 +246,29 @@ async function main(): Promise<void> {
 
   assert.equal(
     mixedStructureModule.max,
+    10
+  );
+
+  assert.equal(
+    mixedStructureModule.assessedMax,
+    0
+  );
+
+  assert.equal(
+    mixedStructureModule.unassessedMax,
+    10
+  );
+
+  assert.equal(
+    mixedStructureModule.coverage,
     0
   );
 
   console.log(
-    "PASS - I06 - Mixed-layout score cap preserved"
+    "PASS - I06 - Mixed-layout cap and unassessed points preserved"
   );
+
+  // I07 - UNRELIABLE EXTRACTION
 
   const overlapping = await loadInput(
     "invalid/T12_overlapping_text.pdf"
@@ -182,12 +276,16 @@ async function main(): Promise<void> {
 
   assert.throws(
     () => prepareScoringInput(overlapping),
-    { code: "UNRELIABLE_EXTRACTION" }
+    {
+      code: "UNRELIABLE_EXTRACTION",
+    }
   );
 
   console.log(
     "PASS - I07 - Unreliable extraction blocked"
   );
+
+  // I08 - UNREADABLE DOCUMENT
 
   const unreadable = await loadInput(
     "invalid/T13_image_only.pdf"
@@ -195,12 +293,16 @@ async function main(): Promise<void> {
 
   assert.throws(
     () => prepareScoringInput(unreadable),
-    { code: "UNREADABLE_DOCUMENT" }
+    {
+      code: "UNREADABLE_DOCUMENT",
+    }
   );
 
   console.log(
     "PASS - I08 - Unreadable document blocked"
   );
+
+  // I09 - DOCX VERIFICATION
 
   const docx = await loadInput(
     "docx/T14_standard.docx"
@@ -208,12 +310,16 @@ async function main(): Promise<void> {
 
   assert.throws(
     () => prepareScoringInput(docx),
-    { code: "UNRELIABLE_EXTRACTION" }
+    {
+      code: "UNRELIABLE_EXTRACTION",
+    }
   );
 
   console.log(
     "PASS - I09 - DOCX restriction preserved"
   );
+
+  // I10 - DETERMINISTIC REPEATABILITY
 
   assert.deepEqual(
     runScoring(standard),

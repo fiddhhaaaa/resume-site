@@ -12,6 +12,7 @@ const BAND = {
     ring: "stroke-purple-400",
     chip: "border-green-200 bg-green-50 text-green-700",
   },
+
   fair: {
     label: "Needs work",
     heading: "Room for improvement",
@@ -20,6 +21,7 @@ const BAND = {
     ring: "stroke-amber-400",
     chip: "border-amber-200 bg-amber-50 text-amber-700",
   },
+
   poor: {
     label: "Needs a lot of work",
     heading: "Let's strengthen your resume",
@@ -57,45 +59,55 @@ function Icon({
         <path d="m7 14 4-4 4 3 6-8" />
       </>
     ),
+
     check: <path d="m5 12 4 4L19 6" />,
+
     warning: (
       <>
         <path d="M10.3 3.8 2.5 18a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 3.8a2 2 0 0 0-3.4 0Z" />
         <path d="M12 9v4M12 17h.01" />
       </>
     ),
+
     info: (
       <>
         <circle cx="12" cy="12" r="9" />
         <path d="M12 11v5M12 7h.01" />
       </>
     ),
+
     file: (
       <>
         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
         <path d="M14 2v6h6M8 13h8M8 17h8" />
       </>
     ),
+
     lock: (
       <>
         <rect x="5" y="10" width="14" height="11" rx="2" />
         <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
       </>
     ),
+
     refresh: (
       <>
         <path d="M20 7v5h-5M4 17v-5h5" />
         <path d="M6 7a8 8 0 0 1 14 5M18 17a8 8 0 0 1-14-5" />
       </>
     ),
+
     sparkles: (
       <>
         <path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z" />
         <path d="M5 2v4M3 4h4M20 18v4M18 20h4" />
       </>
     ),
+
     arrow: <path d="M5 12h14m-7-7 7 7-7 7" />,
+
     close: <path d="m6 6 12 12M18 6 6 18" />,
+
     target: (
       <>
         <circle cx="12" cy="12" r="9" />
@@ -134,11 +146,13 @@ function ScoreRing({
 }) {
   const R = 72;
   const C = 2 * Math.PI * R;
-  const safeTotal = Math.min(100, Math.max(0, total));
+  const safeTotal = Math.min(
+    100,
+    Math.max(0, total)
+  );
 
   return (
     <div className="relative mx-auto h-28 w-28 shrink-0 sm:h-40 sm:w-40 lg:h-48 lg:w-48">
-
       <svg
         viewBox="0 0 180 180"
         className="h-full w-full -rotate-90"
@@ -197,7 +211,10 @@ function ModuleCard({
     m.max > 0
       ? Math.min(
           100,
-          Math.max(0, Math.round((m.points / m.max) * 100))
+          Math.max(
+            0,
+            Math.round((m.points / m.max) * 100)
+          )
         )
       : 0;
 
@@ -224,6 +241,7 @@ function ModuleCard({
     <article className="premium-card flex flex-col p-5 sm:p-6">
 
       {/* MODULE HEADER */}
+
       <div className="flex items-start justify-between gap-3">
 
         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-lavender text-primary">
@@ -243,6 +261,7 @@ function ModuleCard({
             {m.points} / {m.max} points
           </p>
         </div>
+
       </div>
 
       <h3 className="mt-5 text-base font-bold text-zinc-900">
@@ -250,6 +269,7 @@ function ModuleCard({
       </h3>
 
       {/* PERFORMANCE BAR */}
+
       <div
         role="progressbar"
         aria-label={`${m.label} performance`}
@@ -271,9 +291,12 @@ function ModuleCard({
       </p>
 
       {/* FULL REPORT DETAILS */}
+
       {!preview && (
         <>
+
           {/* ISSUES */}
+
           {m.issues.length > 0 && (
             <div className="mt-6 border-t border-zinc-100 pt-5">
 
@@ -313,10 +336,12 @@ function ModuleCard({
                   </li>
                 ))}
               </ul>
+
             </div>
           )}
 
           {/* PASSED CHECKS */}
+
           {m.passed.length > 0 && (
             <div className="mt-6 border-t border-zinc-100 pt-5">
 
@@ -348,10 +373,12 @@ function ModuleCard({
                   </li>
                 ))}
               </ul>
+
             </div>
           )}
 
           {/* IMPROVEMENT TIPS */}
+
           {m.tips.length > 0 && (
             <div className="mt-6 rounded-xl bg-lavender p-4">
 
@@ -381,12 +408,15 @@ function ModuleCard({
                   </li>
                 ))}
               </ul>
+
             </div>
           )}
+
         </>
       )}
 
       {/* PREVIEW LOCK MESSAGE */}
+
       {preview && (
         <div className="mt-5 flex items-center gap-2 border-t border-zinc-100 pt-4 text-xs text-zinc-400">
           <Icon
@@ -397,6 +427,7 @@ function ModuleCard({
           Detailed insights in your full report
         </div>
       )}
+
     </article>
   );
 }
@@ -404,7 +435,6 @@ function ModuleCard({
 /* ========================================
    MAIN RESULTS DASHBOARD
 ======================================== */
-
 
 export default function ResultsView({
   result,
@@ -420,13 +450,18 @@ export default function ResultsView({
   afterScore?: React.ReactNode;
 }) {
   const band = BAND[result.band];
+
   const preview = mode === "preview";
+
   const top = preview
     ? result.topIssues.slice(0, 2)
     : result.topIssues;
 
   const lockedCount = preview
-    ? Math.min(2, Math.max(0, Math.floor(lockedIssueCount)))
+    ? Math.min(
+        2,
+        Math.max(0, Math.floor(lockedIssueCount))
+      )
     : 0;
 
   return (
@@ -434,7 +469,9 @@ export default function ResultsView({
       aria-live="polite"
       className="results-reveal mt-6 w-full min-w-0 text-left"
     >
+
       {/* DASHBOARD HEADER */}
+
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
 
         <div>
@@ -452,15 +489,20 @@ export default function ResultsView({
         </div>
 
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-50 text-green-600">
-          <Icon name="check" className="h-5 w-5" />
+          <Icon
+            name="check"
+            className="h-5 w-5"
+          />
         </div>
 
       </div>
 
       {/* SCORE AND PRIORITY ISSUES */}
+
       <div className="grid items-stretch gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
 
         {/* LEFT SIDE - ATS SCORE */}
+
         <div className="hero-dark flex min-w-0 flex-col overflow-hidden rounded-3xl p-6 shadow-lg sm:p-7">
 
           <div className="relative z-10 flex h-full flex-col items-center text-center">
@@ -495,7 +537,7 @@ export default function ResultsView({
               <div className="border-t border-white/15 pt-4">
 
                 <p className="text-[11px] leading-relaxed text-zinc-400">
-                  Estimated ATS readiness.
+                  Estimated ATS readiness based on assessable criteria.
                   Actual employer systems vary.
                 </p>
 
@@ -576,7 +618,10 @@ export default function ResultsView({
 
               <div className="flex items-center gap-2 text-green-700">
 
-                <Icon name="check" className="h-5 w-5" />
+                <Icon
+                  name="check"
+                  className="h-5 w-5"
+                />
 
                 <p className="text-sm font-semibold">
                   No priority issues identified
@@ -671,69 +716,8 @@ export default function ResultsView({
 
       </div>
 
-      {/* SCORE LIMIT WARNINGS */}
-      {result.caps.length > 0 && (
-        <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-5">
-
-          <div className="flex items-start gap-3">
-
-            <Icon
-              name="warning"
-              className="mt-0.5 h-5 w-5 shrink-0 text-amber-600"
-            />
-
-            <div className="min-w-0 flex-1">
-
-              <h3 className="font-bold text-amber-900">
-                Important score limitation
-              </h3>
-
-              <p className="mt-2 text-sm leading-relaxed text-amber-800">
-                Your score is held at{" "}
-                <strong>{result.total}</strong> until you
-                fix the following issues:
-              </p>
-
-              <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-amber-900">
-                {result.caps.map((c, index) => (
-                  <li key={`${c.reason}-${index}`}>
-                    {c.reason}
-                  </li>
-                ))}
-              </ul>
-
-              <p className="mt-3 text-sm text-amber-800">
-                Score before applying limitations:{" "}
-                <strong>{result.rawTotal} / 100</strong>
-              </p>
-
-            </div>
-
-          </div>
-
-        </div>
-      )}
-
-      {/* GENERAL ANALYSIS NOTES */}
-      {result.notes.map((n, index) => (
-        <div
-          key={`${n}-${index}`}
-          className="mt-4 flex items-start gap-3 rounded-xl border border-purple-100 bg-lavender p-4"
-        >
-
-          <Icon
-            name="info"
-            className="mt-0.5 h-5 w-5 shrink-0 text-primary"
-          />
-
-          <p className="break-words text-sm leading-relaxed text-zinc-700">
-            {n}
-          </p>
-
-        </div>
-      ))}
-
       {/* EMAIL REPORT SECTION */}
+
       {afterScore && (
         <div className="mt-6">
           {afterScore}
@@ -741,6 +725,7 @@ export default function ResultsView({
       )}
 
       {/* PERFORMANCE BREAKDOWN - FULL REPORT ONLY */}
+
       {!preview && (
         <div className="mt-10">
 
@@ -773,6 +758,7 @@ export default function ResultsView({
       )}
 
       {/* CHECK ANOTHER RESUME */}
+
       {onReset && (
         <div className="mt-8 text-center">
 

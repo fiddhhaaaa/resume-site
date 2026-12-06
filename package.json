@@ -19,7 +19,10 @@
     "test:preprocessing": "tsx scripts/test-preprocessing.ts",
     "test:preprocessing-integration": "tsx scripts/test-preprocessing-integration.ts",
     "test:structure": "tsx scripts/test-structure.ts",
-    "test:structure-integration": "tsx scripts/test-structure-integration.ts"
+    "test:structure-integration": "tsx scripts/test-structure-integration.ts",
+    "test:quality-foundation": "tsx scripts/test-quality-foundation.ts",
+    "test:quality-modules": "tsx scripts/test-quality-modules.ts",
+    "test:quality-integration": "tsx scripts/test-quality-integration.ts"
   },
   "dependencies": {
     "jszip": "^3.10.2",
