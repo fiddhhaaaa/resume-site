@@ -44,3 +44,10 @@ next-env.d.ts
 .venv/
 __pycache__/
 *.pyc
+
+# Occupational knowledge datasets
+/data/raw/
+/data/processed/
+
+# Temporary debugging scripts
+/scripts/debug-columns.ts
