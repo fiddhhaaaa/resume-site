@@ -38,6 +38,15 @@ import {
   RELEVANCE_CONFIG,
 } from "@/config/relevance";
 
+import {
+  analyzeResumeIntegrity,
+  createUnavailableManipulationResult,
+} from "@/lib/manipulation/analyze";
+
+import type {
+  ManipulationResult,
+} from "@/lib/manipulation";
+
 export const OCCUPATIONAL_INTEGRATION_VERSION =
   "1.0.0";
 
@@ -60,6 +69,7 @@ export type OccupationalReport = {
 export type IntegratedCheckResult =
   CheckResult & {
     occupational: OccupationalReport;
+    integrity: ManipulationResult;
   };
 
 export type OccupationalAnalyzer = (
@@ -76,25 +86,15 @@ export type OccupationalIntegrationOptions = {
   analysisOptions?: ResumeSkillAnalysisOptions;
 };
 
-// --------------------------------------------------
-// REMOVE LEGACY TARGET INPUTS
-// --------------------------------------------------
-
 export function createAutomaticScoringInput(
   input: ScoreInput
 ): ScoreInput {
   return {
     ...input,
-
     role: null,
-
     jobAd: "",
   };
 }
-
-// --------------------------------------------------
-// SAFE UNAVAILABLE RESULT
-// --------------------------------------------------
 
 export function createUnavailableOccupationalReport():
   OccupationalReport {
@@ -110,76 +110,82 @@ export function createUnavailableOccupationalReport():
 
     notes: [
       "Occupational analysis is currently unavailable.",
-
       "Your resume quality score is unaffected.",
     ],
   };
 }
 
-// --------------------------------------------------
-// ASYNCHRONOUS OCCUPATIONAL ANALYSIS
-// --------------------------------------------------
+function buildOccupationalReport(
+  analysis: ResumeSkillAnalysisResult
+): OccupationalReport {
+  const relevance =
+    scoreOccupationalRelevance(analysis);
+
+  const recommendations =
+    generateRelevanceRecommendations(
+      analysis
+    );
+
+  return {
+    version:
+      OCCUPATIONAL_INTEGRATION_VERSION,
+
+    status: "completed",
+
+    relevance,
+
+    recommendations,
+
+    notes: [
+      "Occupational analysis uses recognized resume evidence.",
+      "Occupational evidence does not modify the resume quality score.",
+      "An overall occupational relevance score remains unavailable until calibration.",
+    ],
+  };
+}
+
+async function getOccupationalAnalysis(
+  input: PreparedScoreInput,
+
+  options: OccupationalIntegrationOptions
+): Promise<ResumeSkillAnalysisResult> {
+  const analyzer =
+    options.analyzer ??
+    analyzePreparedResumeSkills;
+
+  const analysis = await analyzer(
+    input.prepared,
+    input.level,
+    options.analysisOptions
+  );
+
+  if (
+    analysis.careerLevel !== input.level
+  ) {
+    throw new Error(
+      "Occupational career level mismatch."
+    );
+  }
+
+  return analysis;
+}
 
 export async function calculateOccupationalReport(
   input: PreparedScoreInput,
 
   options: OccupationalIntegrationOptions = {}
 ): Promise<OccupationalReport> {
-  const analyzer =
-    options.analyzer ??
-    analyzePreparedResumeSkills;
-
   try {
     const analysis =
-      await analyzer(
-        input.prepared,
-
-        input.level,
-
-        options.analysisOptions
+      await getOccupationalAnalysis(
+        input,
+        options
       );
 
-    if (
-      analysis.careerLevel !==
-      input.level
-    ) {
-      throw new Error(
-        "Occupational career level mismatch."
-      );
-    }
-
-    const relevance =
-      scoreOccupationalRelevance(
-        analysis
-      );
-
-    const recommendations =
-      generateRelevanceRecommendations(
-        analysis
-      );
-
-    return {
-      version:
-        OCCUPATIONAL_INTEGRATION_VERSION,
-
-      status: "completed",
-
-      relevance,
-
-      recommendations,
-
-      notes: [
-        "Occupational analysis uses recognized resume evidence.",
-
-        "Occupational evidence does not modify the resume quality score.",
-
-        "An overall occupational relevance score remains unavailable until calibration.",
-      ],
-    };
+    return buildOccupationalReport(
+      analysis
+    );
   } catch {
-    // Do not expose database errors,
-    // resume text or private information.
-
     console.warn(
       "[occupational-analysis] Analysis unavailable."
     );
@@ -187,10 +193,6 @@ export async function calculateOccupationalReport(
     return createUnavailableOccupationalReport();
   }
 }
-
-// --------------------------------------------------
-// LEGACY RESPONSE COMPATIBILITY
-// --------------------------------------------------
 
 export function createAutomaticRelevanceCompatibility():
   RelevanceResult {
@@ -201,43 +203,35 @@ export function createAutomaticRelevanceCompatibility():
 
     score: null,
 
-    version:
-      RELEVANCE_CONFIG.version,
+    version: RELEVANCE_CONFIG.version,
 
     notes: [
       "Manual keyword relevance is not used in automatic occupational analysis.",
-
       "Resume quality is assessed independently.",
     ],
   };
 }
 
-// --------------------------------------------------
-// COMBINED REPORT ASSEMBLY
-// --------------------------------------------------
-
 export function assembleIntegratedScoringResult(
   quality: QualityResult,
 
-  occupational: OccupationalReport
-): IntegratedCheckResult {
-  const result =
-    assembleScoringResult(
-      quality,
+  occupational: OccupationalReport,
 
-      createAutomaticRelevanceCompatibility()
-    );
+  integrity: ManipulationResult =
+    createUnavailableManipulationResult()
+): IntegratedCheckResult {
+  const result = assembleScoringResult(
+    quality,
+
+    createAutomaticRelevanceCompatibility()
+  );
 
   return {
     ...result,
-
     occupational,
+    integrity,
   };
 }
-
-// --------------------------------------------------
-// ASYNCHRONOUS SCORING ENTRY POINT
-// --------------------------------------------------
 
 export async function runIntegratedScoring(
   input: ScoreInput,
@@ -245,33 +239,54 @@ export async function runIntegratedScoring(
   options: OccupationalIntegrationOptions = {}
 ): Promise<IntegratedCheckResult> {
   const automaticInput =
-    createAutomaticScoringInput(
-      input
-    );
+    createAutomaticScoringInput(input);
 
   const prepared =
-    prepareScoringInput(
-      automaticInput
-    );
-
-  // Quality scoring must succeed before
-  // optional occupational analysis starts.
+    prepareScoringInput(automaticInput);
 
   const quality =
-    calculateQuality(
-      prepared
-    );
+    calculateQuality(prepared);
 
-  const occupational =
-    await calculateOccupationalReport(
+  let analysis:
+    ResumeSkillAnalysisResult | undefined;
+
+  let occupational =
+    createUnavailableOccupationalReport();
+
+  try {
+    analysis =
+      await getOccupationalAnalysis(
+        prepared,
+        options
+      );
+
+    occupational =
+      buildOccupationalReport(
+        analysis
+      );
+  } catch {
+    console.warn(
+      "[occupational-analysis] Analysis unavailable."
+    );
+  }
+
+  let integrity =
+    createUnavailableManipulationResult();
+
+  try {
+    integrity = analyzeResumeIntegrity(
       prepared,
-
-      options
+      analysis?.detection.document
     );
+  } catch {
+    console.warn(
+      "[resume-integrity] Analysis unavailable."
+    );
+  }
 
   return assembleIntegratedScoringResult(
     quality,
-
-    occupational
+    occupational,
+    integrity
   );
 }
