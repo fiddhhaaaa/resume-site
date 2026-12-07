@@ -12,31 +12,25 @@ import {
   STRUCTURE_STANDARD,
 } from "@/config/structure";
 
-// Version of the cache key format.
-
 export const CACHE_SCHEMA_VERSION = "1.0.0";
 
-// Version of the existing scoring adapter.
-//
-// Increment this when compatibility fields
-// or scoring orchestration change.
+export const SCORING_ENGINE_VERSION = "1.1.0";
 
-export const SCORING_ENGINE_VERSION = "1.0.0";
-
-// Existing preliminary relevance engine.
-//
-// Keep synchronized with relevance.ts until
-// the relevance engine is centralized.
+// Legacy cache compatibility.
 
 export const RELEVANCE_ENGINE_VERSION =
   "legacy-keywords-1.0.0";
 
-// Current occupational knowledge source.
-
 export const KNOWLEDGE_BASE_VERSION =
   "legacy-skill-dictionary-1.0.0";
 
-// Central version snapshot.
+// Automatic occupational scoring versions.
+
+export const OCCUPATIONAL_ENGINE_VERSION =
+  "1.0.0";
+
+export const OCCUPATIONAL_KNOWLEDGE_VERSION =
+  "esco-1.2.1-onet-31.0";
 
 export const SCORING_VERSIONS = Object.freeze({
   cacheSchema: CACHE_SCHEMA_VERSION,

@@ -10,8 +10,8 @@ import {
 } from "@/lib/parsers/validation";
 
 import {
-  scoreAndSaveReport,
-} from "@/lib/cache/scoring-service";
+  scoreAndSaveOccupationalReport,
+} from "@/lib/cache/occupational-service";
 
 import { allow } from "@/lib/rate-limit";
 
@@ -72,7 +72,9 @@ function parserErrorResponse(
 
     case "TOO_MANY_PAGES":
       message =
-        `The document exceeds the supported limit of ${PARSER_LIMITS.maxPdfPages} pages.`;
+        "The document exceeds the supported limit of " +
+        PARSER_LIMITS.maxPdfPages +
+        " pages.";
       break;
 
     case "UNREADABLE_DOCUMENT":
@@ -136,8 +138,7 @@ function shortMessage(
 export async function POST(
   req: Request
 ) {
-  // Rate limiting remains active for both
-  // cached and uncached submissions.
+  // Rate limiting remains active.
 
   if (
     !(await allow(req, "check", 20, 3600))
@@ -273,18 +274,6 @@ export async function POST(
     );
   }
 
-  // Target role selection will be connected
-  // during the occupational intelligence phase.
-
-  const roleId = null;
-
-  const rawJobAd = form.get("jobAd");
-
-  const jobAd =
-    typeof rawJobAd === "string"
-      ? rawJobAd.slice(0, 8000)
-      : "";
-
   try {
     // ----------------------------------------------
     // DOCUMENT EXTRACTION
@@ -309,30 +298,32 @@ export async function POST(
     }
 
     // ----------------------------------------------
-    // SCORING AND REPORT STORAGE
+    // AUTOMATIC OCCUPATIONAL SCORING
     // ----------------------------------------------
 
-    // The service automatically selects cached or
-    // uncached scoring based on server configuration.
+    // Manual role and job description inputs
+    // are deliberately ignored.
     //
-    // Every submission receives fresh report
-    // credentials, including cache hits.
+    // Empty values preserve compatibility with
+    // the existing internal ScoreInput type.
 
     let saved: Awaited<
-      ReturnType<typeof scoreAndSaveReport>
+      ReturnType<
+        typeof scoreAndSaveOccupationalReport
+      >
     >;
 
     try {
-      saved = await scoreAndSaveReport(
-        {
+      saved =
+        await scoreAndSaveOccupationalReport({
           parsed,
           level,
           applyingTo,
-          role: roleId,
-          jobAd,
-        },
-        buffer
-      );
+
+          role: null,
+
+          jobAd: "",
+        });
     } catch (error) {
       if (error instanceof ParserError) {
         throw error;
@@ -426,7 +417,9 @@ export async function POST(
       "provisional"
     ) {
       publicNotes.push(
-        `Provisional resume quality score based on ${result.qualityPreview.coverage}% assessment coverage.`
+        "Provisional resume quality score based on " +
+        result.qualityPreview.coverage +
+        "% assessment coverage."
       );
     }
 
@@ -435,7 +428,9 @@ export async function POST(
       "fail"
     ) {
       publicNotes.push(
-        `Mandatory structure requirements were not satisfied. Maximum eligible score: ${result.qualityPreview.maximumScore}.`
+        "Mandatory structure requirements were not satisfied. Maximum eligible score: " +
+        result.qualityPreview.maximumScore +
+        "."
       );
     }
 
@@ -444,7 +439,33 @@ export async function POST(
     );
 
     // ----------------------------------------------
-    // PUBLIC RELEVANCE PREVIEW
+    // PUBLIC OCCUPATIONAL STATUS
+    // ----------------------------------------------
+
+    // Only expose a limited analysis status.
+    //
+    // Occupation details, skill evidence,
+    // component assessments and personalized
+    // recommendations remain in the stored report.
+
+    const occupationalPreview = {
+      version:
+        result.occupational.version,
+
+      status:
+        result.occupational.status,
+
+      relevanceStatus:
+        result.occupational.relevance?.status ??
+        "unavailable",
+
+      recommendationStatus:
+        result.occupational.recommendations
+          ?.status ?? "unavailable",
+    };
+
+    // ----------------------------------------------
+    // LEGACY RESPONSE COMPATIBILITY
     // ----------------------------------------------
 
     const relevancePreview =
@@ -471,14 +492,9 @@ export async function POST(
     // PUBLIC RESPONSE
     // ----------------------------------------------
 
-    // Full quality modules and private report
-    // credentials remain on the server.
-    //
-    // Cache status is deliberately not exposed
-    // through the public API.
-
     const previewResult = {
       total: result.total,
+
       band: result.band,
 
       topIssues: visibleIssues,
@@ -496,11 +512,15 @@ export async function POST(
 
       relevance:
         relevancePreview,
+
+      occupational:
+        occupationalPreview,
     };
 
     return NextResponse.json(
       {
         kind: parsed.kind,
+
         pages: parsed.pages,
 
         hasReadableText: true,
