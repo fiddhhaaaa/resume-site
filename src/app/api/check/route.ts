@@ -13,17 +13,17 @@ import {
   scoreAndSaveOccupationalReport,
 } from "@/lib/cache/occupational-service";
 
+import {
+  createReportPresentation,
+  createReportPreview,
+  normalizeRecommendation,
+} from "@/lib/reports";
+
 import { allow } from "@/lib/rate-limit";
 
 const MAX_BYTES = PARSER_LIMITS.maxFileBytes;
 
-// --------------------------------------------------
-// PARSER ERROR RESPONSES
-// --------------------------------------------------
-
-function parserErrorResponse(
-  error: ParserError
-) {
+function parserErrorResponse(error: ParserError) {
   let status = 422;
   let message: string;
 
@@ -40,8 +40,7 @@ function parserErrorResponse(
 
     case "UNSUPPORTED_FILE":
       status = 400;
-      message =
-        "Please upload a valid PDF or DOCX file.";
+      message = "Please upload a valid PDF or DOCX file.";
       break;
 
     case "FILE_TYPE_MISMATCH":
@@ -106,13 +105,7 @@ function parserErrorResponse(
   );
 }
 
-// --------------------------------------------------
-// SHORT PREVIEW MESSAGE
-// --------------------------------------------------
-
-function shortMessage(
-  message: string
-): string {
+function shortMessage(message: string): string {
   const cleaned = message
     .trim()
     .replace(/\s+/g, " ");
@@ -131,18 +124,8 @@ function shortMessage(
   return first?.segment.trim() || cleaned;
 }
 
-// --------------------------------------------------
-// RESUME CHECK API
-// --------------------------------------------------
-
-export async function POST(
-  req: Request
-) {
-  // Rate limiting remains active.
-
-  if (
-    !(await allow(req, "check", 20, 3600))
-  ) {
+export async function POST(req: Request) {
+  if (!(await allow(req, "check", 20, 3600))) {
     return NextResponse.json(
       {
         error:
@@ -156,10 +139,6 @@ export async function POST(
       }
     );
   }
-
-  // ------------------------------------------------
-  // FORM VALIDATION
-  // ------------------------------------------------
 
   let form: FormData;
 
@@ -275,10 +254,6 @@ export async function POST(
   }
 
   try {
-    // ----------------------------------------------
-    // DOCUMENT EXTRACTION
-    // ----------------------------------------------
-
     const buffer = Buffer.from(
       await file.arrayBuffer()
     );
@@ -297,16 +272,6 @@ export async function POST(
       );
     }
 
-    // ----------------------------------------------
-    // AUTOMATIC OCCUPATIONAL SCORING
-    // ----------------------------------------------
-
-    // Manual role and job description inputs
-    // are deliberately ignored.
-    //
-    // Empty values preserve compatibility with
-    // the existing internal ScoreInput type.
-
     let saved: Awaited<
       ReturnType<
         typeof scoreAndSaveOccupationalReport
@@ -319,9 +284,7 @@ export async function POST(
           parsed,
           level,
           applyingTo,
-
           role: null,
-
           jobAd: "",
         });
     } catch (error) {
@@ -347,113 +310,60 @@ export async function POST(
       );
     }
 
-    const {
-      result,
-      claimId,
-    } = saved;
+    const { result, claimId } = saved;
 
-    // ----------------------------------------------
-    // PUBLIC PREVIEW RECOMMENDATIONS
-    // ----------------------------------------------
+    // Build the shared report presentation
+    // on the server.
 
-    const priorityIssues =
-      result.topIssues;
+    const presentation =
+      createReportPresentation(result);
 
-    const improvementTips =
-      result.modules.flatMap(
-        (module) =>
-          module.tips.map((tip) => ({
-            module: module.label,
-            message: tip,
-            lost: 0,
-          }))
+    const preview =
+      createReportPreview(presentation);
+
+    // Only expose the authorized recommendations.
+
+    const visibleRecommendations =
+      preview.visibleRecommendations.map(
+        (item) => ({
+          ...item,
+          message: shortMessage(item.message),
+        })
       );
 
-    const recommendations = [
-      ...priorityIssues,
-      ...improvementTips,
-    ].map((issue) => ({
-      ...issue,
-      message: shortMessage(issue.message),
-    }));
+    const dashboard = {
+      ...preview,
+      visibleRecommendations,
+    };
 
-    const seen = new Set<string>();
-
-    const uniqueRecommendations =
-      recommendations.filter((issue) => {
-        const key = issue.message
-          .trim()
-          .toLowerCase()
-          .replace(/\s+/g, " ");
-
-        if (!key || seen.has(key)) {
-          return false;
-        }
-
-        seen.add(key);
-
-        return true;
-      });
+    // Preserve compatibility with UploadBox
+    // and existing CheckResult consumers.
 
     const visibleIssues =
-      uniqueRecommendations.slice(0, 2);
+      visibleRecommendations.map((item) => {
+        const originalIssue =
+          item.category === "quality"
+            ? result.topIssues.find(
+                (issue) =>
+                  normalizeRecommendation(
+                    shortMessage(issue.message)
+                  ) ===
+                  normalizeRecommendation(
+                    item.message
+                  )
+              )
+            : undefined;
 
-    const lockedIssueCount = Math.min(
-      2,
-      Math.max(
-        0,
-        uniqueRecommendations.length - 2
-      )
-    );
-
-    // ----------------------------------------------
-    // PUBLIC SCORE NOTES
-    // ----------------------------------------------
-
-    const publicNotes: string[] = [];
-
-    if (
-      result.qualityPreview?.status ===
-      "provisional"
-    ) {
-      publicNotes.push(
-        "Provisional resume quality score based on " +
-        result.qualityPreview.coverage +
-        "% assessment coverage."
-      );
-    }
-
-    if (
-      result.qualityPreview?.structureStatus ===
-      "fail"
-    ) {
-      publicNotes.push(
-        "Mandatory structure requirements were not satisfied. Maximum eligible score: " +
-        result.qualityPreview.maximumScore +
-        "."
-      );
-    }
-
-    publicNotes.push(
-      "This is the Posting Global Resume Quality Score, not a universal ATS score."
-    );
-
-    // ----------------------------------------------
-    // PUBLIC OCCUPATIONAL STATUS
-    // ----------------------------------------------
-
-    // Only expose a limited analysis status.
-    //
-    // Occupation details, skill evidence,
-    // component assessments and personalized
-    // recommendations remain in the stored report.
+        return {
+          module: item.title,
+          message: item.message,
+          lost: originalIssue?.lost ?? 0,
+        };
+      });
 
     const occupationalPreview = {
-      version:
-        result.occupational.version,
-
-      status:
-        result.occupational.status,
+      version: result.occupational.version,
+      status: result.occupational.status,
 
       relevanceStatus:
         result.occupational.relevance?.status ??
@@ -464,37 +374,23 @@ export async function POST(
           ?.status ?? "unavailable",
     };
 
-    // ----------------------------------------------
-    // LEGACY RESPONSE COMPATIBILITY
-    // ----------------------------------------------
-
     const relevancePreview =
       result.relevance
         ? {
-            status:
-              result.relevance.status,
-
-            mode:
-              result.relevance.mode,
-
-            score:
-              result.relevance.score,
-
-            version:
-              result.relevance.version,
-
-            notes:
-              result.relevance.notes,
+            status: result.relevance.status,
+            mode: result.relevance.mode,
+            score: result.relevance.score,
+            version: result.relevance.version,
+            notes: result.relevance.notes,
           }
         : undefined;
 
-    // ----------------------------------------------
-    // PUBLIC RESPONSE
-    // ----------------------------------------------
+    // Explicit allowlist.
+    // Never spread the complete stored report
+    // into the public API response.
 
     const previewResult = {
       total: result.total,
-
       band: result.band,
 
       topIssues: visibleIssues,
@@ -503,34 +399,28 @@ export async function POST(
 
       caps: result.caps,
 
-      notes: publicNotes,
+      notes: preview.limitations,
 
       rawTotal: result.total,
 
-      qualityPreview:
-        result.qualityPreview,
+      qualityPreview: result.qualityPreview,
 
-      relevance:
-        relevancePreview,
+      relevance: relevancePreview,
 
-      occupational:
-        occupationalPreview,
+      occupational: occupationalPreview,
+
+      dashboard,
     };
 
     return NextResponse.json(
       {
         kind: parsed.kind,
-
         pages: parsed.pages,
-
         hasReadableText: true,
-
-        parserVersion:
-          parsed.parserVersion,
+        parserVersion: parsed.parserVersion,
 
         parsing: {
-          status:
-            parsed.reliability.status,
+          status: parsed.reliability.status,
 
           physicalLinesVerified:
             parsed.reliability
@@ -543,7 +433,8 @@ export async function POST(
 
         result: previewResult,
 
-        lockedIssueCount,
+        lockedIssueCount:
+          preview.lockedRecommendationCount,
 
         claimId,
       },
