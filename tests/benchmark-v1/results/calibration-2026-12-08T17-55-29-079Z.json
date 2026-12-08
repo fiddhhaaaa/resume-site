@@ -1,0 +1,1277 @@
+{
+  "version": "1.0.0",
+  "manifestVersion": "1.0.0",
+  "startedAt": "2026-12-08T17:55:29.079Z",
+  "completedAt": "2026-12-08T17:56:17.884Z",
+  "completed": true,
+  "options": {
+    "split": "calibration",
+    "limit": 10,
+    "repeats": 2,
+    "allowEvaluation": false
+  },
+  "selectedCount": 10,
+  "durationMs": 48798.41,
+  "summary": {
+    "total": 10,
+    "scored": 7,
+    "rejected": 3,
+    "unexpectedErrors": 0,
+    "repeatabilityChecked": 10,
+    "deterministic": 10,
+    "nondeterministic": 0,
+    "repeatabilityRate": 100,
+    "averageQualityScore": 65.43,
+    "highConfidenceRoles": 0,
+    "occupationalUnavailable": 0,
+    "incompleteAnalysis": 0,
+    "unsafeRecommendations": 0,
+    "integrityPenaltyEligibleDocuments": 0,
+    "timing": {
+      "executions": 20,
+      "averageMs": 2222.09,
+      "medianMs": 2549.17,
+      "p95Ms": 4901.49,
+      "maximumMs": 5762.94
+    }
+  },
+  "results": [
+    {
+      "id": "B001",
+      "file": "resumes/B001.docx",
+      "category": "high-quality",
+      "sector": "information-technology",
+      "format": "docx",
+      "careerLevel": "fresher",
+      "market": "IN",
+      "layout": "single-column",
+      "split": "calibration",
+      "sha256": "506969e6a9b96551a9ff75e873fd55f4d66f6d1f77f52ae885cfc6691464a15a",
+      "outcome": {
+        "status": "rejected",
+        "stage": "scoring",
+        "errorName": "ParserError",
+        "errorMessage": "Resume extraction could not be reliably verified.",
+        "extractionStatus": "uncertain",
+        "physicalLinesVerified": false,
+        "readingOrderReliable": true,
+        "detectedLayout": "unknown",
+        "columnCount": null,
+        "qualityScore": null,
+        "rawScore": null,
+        "qualityBand": null,
+        "qualityStatus": null,
+        "qualityCoverage": null,
+        "structureStatus": null,
+        "maximumScore": null,
+        "caps": [],
+        "occupationalStatus": null,
+        "analysisCoverage": null,
+        "nlpCoverage": null,
+        "rankingCoverage": null,
+        "roleConfidence": null,
+        "primaryRole": null,
+        "rankedOccupations": [],
+        "recognizedSkills": [],
+        "allowRoleRecommendations": false,
+        "relevanceStatus": null,
+        "relevanceScore": null,
+        "recommendationStatus": null,
+        "recommendationCount": 0,
+        "integrityStatus": null,
+        "integrityFindings": [],
+        "integrityPenaltyEligibleCount": 0
+      },
+      "repeatability": {
+        "executions": 2,
+        "identical": true
+      },
+      "timing": {
+        "durationsMs": [
+          316.56,
+          214.63
+        ],
+        "averageMs": 265.6
+      }
+    },
+    {
+      "id": "B003",
+      "file": "resumes/B003.pdf",
+      "category": "medium-quality",
+      "sector": "finance-accounting",
+      "format": "pdf",
+      "careerLevel": "fresher",
+      "market": "IN",
+      "layout": "single-column",
+      "split": "calibration",
+      "sha256": "6cb86ddfb5715f608eec95d76fa1402836afc943b5251a9ade162073a141c545",
+      "outcome": {
+        "status": "scored",
+        "stage": "completed",
+        "errorName": null,
+        "errorMessage": null,
+        "extractionStatus": "reliable",
+        "physicalLinesVerified": true,
+        "readingOrderReliable": true,
+        "detectedLayout": "single-column",
+        "columnCount": 1,
+        "qualityScore": 79,
+        "rawScore": 81,
+        "qualityBand": "fair",
+        "qualityStatus": "provisional",
+        "qualityCoverage": 94,
+        "structureStatus": "fail",
+        "maximumScore": 79,
+        "caps": [
+          {
+            "max": 79,
+            "reason": "The resume does not meet the mandatory Posting Global Resume Structure Standard."
+          }
+        ],
+        "occupationalStatus": "completed",
+        "analysisCoverage": "complete",
+        "nlpCoverage": "complete",
+        "rankingCoverage": "complete",
+        "roleConfidence": "insufficient",
+        "primaryRole": null,
+        "rankedOccupations": [
+          {
+            "id": "esco-1.2.1:occupation:f632d6862130ec35544eb5bf0da44211329f27e5b17e4dbe0ff8335a81691689",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/b680251e-b3c7-4029-9849-66a95081801c",
+            "title": "bank treasurer",
+            "score": 8.22,
+            "titleScore": 0,
+            "skillScore": 8.22
+          },
+          {
+            "id": "esco-1.2.1:occupation:861ed1d30be82ed20d467aa5ce02211bd8f1a7a46d663859b71462b3c679c41c",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/87e40e79-16fb-4391-9dcb-c15f40e026c1",
+            "title": "betting manager",
+            "score": 8.22,
+            "titleScore": 0,
+            "skillScore": 8.22
+          },
+          {
+            "id": "esco-1.2.1:occupation:080c24687fd8fb3201c054d90e4f31b1f23d878f4b0c48e9a952c2ee5a2d6433",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/0917ab6b-18a8-4cfd-8e7a-843b88cf9457",
+            "title": "branch manager",
+            "score": 8.22,
+            "titleScore": 0,
+            "skillScore": 8.22
+          },
+          {
+            "id": "esco-1.2.1:occupation:e0870a6a98de3736ebc019a87a629494d577891e096e9621f7b5ba47f2aac214",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/3db35c88-bcb7-4de4-914a-9a9839a3c911",
+            "title": "business administration vocational teacher",
+            "score": 8.22,
+            "titleScore": 0,
+            "skillScore": 8.22
+          },
+          {
+            "id": "esco-1.2.1:occupation:87311fb94b7362bb127aaba670b12b54b0b8d7c6b8f52091d4b1c3878fb90247",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/8d586ee9-0ab1-4155-a3b0-2ca786c8e48c",
+            "title": "financial analyst",
+            "score": 8.22,
+            "titleScore": 0,
+            "skillScore": 8.22
+          },
+          {
+            "id": "esco-1.2.1:occupation:be5fe40375c78867ff3a517341b8dcdba4f3d642269d1b14e0f6c4016705fb74",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/1ad59946-d13e-441e-9b36-56e1df055e21",
+            "title": "financial auditor",
+            "score": 8.22,
+            "titleScore": 0,
+            "skillScore": 8.22
+          },
+          {
+            "id": "esco-1.2.1:occupation:80383cc2d2199be20c7a1b80e8f0aaec473ae791e98a3ef8786c2e6949d03837",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/30f3ea93-882a-4525-841c-1d5b4b64076f",
+            "title": "financial manager",
+            "score": 8.22,
+            "titleScore": 0,
+            "skillScore": 8.22
+          },
+          {
+            "id": "esco-1.2.1:occupation:fcd1e13793003aed90a1124bf8a2e88032a8b2f86edbf3010de6ab06316bf1ca",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/e1587bbb-2d4e-4726-839a-7f4895c440e7",
+            "title": "headteacher",
+            "score": 8.22,
+            "titleScore": 0,
+            "skillScore": 8.22
+          },
+          {
+            "id": "esco-1.2.1:occupation:4eaea390d1ef3330e8c6b2cf97203748b0f724d236caee6a694c422858fbf028",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/eda6cb5e-c27a-4661-b536-eadeb387dee3",
+            "title": "bicycle shop manager",
+            "score": 4.11,
+            "titleScore": 0,
+            "skillScore": 4.11
+          },
+          {
+            "id": "esco-1.2.1:occupation:96d8e921d6be244e5891fa9bc04b4314c8ca1538af7b47f080f2b5d70b9a94c4",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/9a6d8a84-a8a9-4c9b-9ead-59a710e93759",
+            "title": "business and marketing vocational teacher",
+            "score": 4.11,
+            "titleScore": 0,
+            "skillScore": 4.11
+          }
+        ],
+        "recognizedSkills": [
+          {
+            "id": "esco-1.2.1:skill:25c3ed8019a6b383688b266853e90da964234c0635729f181639fb1edec54638",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/ecc18804-a466-40d9-98b4-fba5cd67dd4b",
+            "label": "accounting",
+            "category": "Knowledge and Competencies",
+            "context": "demonstrated",
+            "evidenceWeight": 1
+          },
+          {
+            "id": "esco-1.2.1:skill:69b01a65def81e061bbbc81e278ea1a50c36ebc8618b3f8835c1921ae2fc98ef",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/be6ab363-3de1-427f-a8ef-85d5b0250822",
+            "label": "report facts",
+            "category": "Professional and Interpersonal Skills",
+            "context": "demonstrated",
+            "evidenceWeight": 1
+          },
+          {
+            "id": "onet-31.0:skill:91afab3764008165531a5ba3d8d2e51daf273935fb7deafbbf02ae5cf0042c9b",
+            "sourceId": "onet-31.0",
+            "externalId": "software:2.E.4.i:microsoft excel",
+            "label": "Microsoft Excel",
+            "category": "Digital Tools and Software",
+            "context": "listed",
+            "evidenceWeight": 0.6
+          }
+        ],
+        "allowRoleRecommendations": false,
+        "relevanceStatus": "role-uncertain",
+        "relevanceScore": null,
+        "recommendationStatus": "general-only",
+        "recommendationCount": 1,
+        "integrityStatus": "partial",
+        "integrityFindings": [],
+        "integrityPenaltyEligibleCount": 0
+      },
+      "repeatability": {
+        "executions": 2,
+        "identical": true
+      },
+      "timing": {
+        "durationsMs": [
+          5762.94,
+          4901.49
+        ],
+        "averageMs": 5332.22
+      }
+    },
+    {
+      "id": "B005",
+      "file": "resumes/B005.pdf",
+      "category": "high-quality",
+      "sector": "sales-marketing",
+      "format": "pdf",
+      "careerLevel": "fresher",
+      "market": "IN",
+      "layout": "single-column",
+      "split": "calibration",
+      "sha256": "7e37ef4bc5d1faf86b4567750de293730578adb9576cf6e0c3369c90126fa37b",
+      "outcome": {
+        "status": "scored",
+        "stage": "completed",
+        "errorName": null,
+        "errorMessage": null,
+        "extractionStatus": "reliable",
+        "physicalLinesVerified": true,
+        "readingOrderReliable": true,
+        "detectedLayout": "single-column",
+        "columnCount": 1,
+        "qualityScore": 79,
+        "rawScore": 90,
+        "qualityBand": "fair",
+        "qualityStatus": "provisional",
+        "qualityCoverage": 94,
+        "structureStatus": "fail",
+        "maximumScore": 79,
+        "caps": [
+          {
+            "max": 79,
+            "reason": "The resume does not meet the mandatory Posting Global Resume Structure Standard."
+          }
+        ],
+        "occupationalStatus": "completed",
+        "analysisCoverage": "complete",
+        "nlpCoverage": "complete",
+        "rankingCoverage": "complete",
+        "roleConfidence": "insufficient",
+        "primaryRole": null,
+        "rankedOccupations": [
+          {
+            "id": "onet-31.0:occupation:6bbaf3ab4a97d4350257057843d332cadba4a8265ab646e97db2335a095b6296",
+            "sourceId": "onet-31.0",
+            "externalId": "13-1161.01",
+            "title": "Search Marketing Strategists",
+            "score": 22.7,
+            "titleScore": 12.4,
+            "skillScore": 10.3
+          },
+          {
+            "id": "onet-31.0:occupation:5bd3dee3cfbf6987835765476869105af07c304cf164ac4977b770574b7f5576",
+            "sourceId": "onet-31.0",
+            "externalId": "13-1071.00",
+            "title": "Human Resources Specialists",
+            "score": 10.3,
+            "titleScore": 0,
+            "skillScore": 10.3
+          },
+          {
+            "id": "onet-31.0:occupation:eba52d9c603693b5e901ec0040dd73dfebb6b07c288cb803f67d31815b641d0e",
+            "sourceId": "onet-31.0",
+            "externalId": "27-3031.00",
+            "title": "Public Relations Specialists",
+            "score": 10.3,
+            "titleScore": 0,
+            "skillScore": 10.3
+          },
+          {
+            "id": "esco-1.2.1:occupation:6c84ab2d8ea179e21bbcdf27324760fc37a6ba7ac452252763f934855bd8461b",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/137b1d11-c4bc-4016-89ba-45345d4c71f0",
+            "title": "online community manager",
+            "score": 8.7,
+            "titleScore": 0,
+            "skillScore": 8.7
+          },
+          {
+            "id": "esco-1.2.1:occupation:6b216f8bcc5d122cdc54351b26faaa4fc2cbc85c7cacb36cfc722a3b37e6bca7",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/b76178c0-a03a-4793-b079-1e61e636c521",
+            "title": "business developer",
+            "score": 8.67,
+            "titleScore": 0,
+            "skillScore": 8.67
+          },
+          {
+            "id": "esco-1.2.1:occupation:8d672b2490542dfac84da7375498fcb85d9c024a1a535816230394dc6f647d96",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/47e81c7f-2d04-4a60-a8ff-9913c36d8344",
+            "title": "marketing assistant",
+            "score": 8.67,
+            "titleScore": 0,
+            "skillScore": 8.67
+          },
+          {
+            "id": "esco-1.2.1:occupation:a9afbbfdbd58b6d0fe787bec41afc548727fdea81fee9d2b348202a864ccb050",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/e047b8f5-9491-4da2-8816-7aa37ad2370d",
+            "title": "patent engineer",
+            "score": 8.67,
+            "titleScore": 0,
+            "skillScore": 8.67
+          },
+          {
+            "id": "esco-1.2.1:occupation:1ce0126891eea94f1c7933f1ea5310f10ad8114aac02c58222ceee0a64727961",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/6fcf4638-e7c7-4978-9302-9a7b63a3d57c",
+            "title": "marketing manager",
+            "score": 6.51,
+            "titleScore": 0,
+            "skillScore": 6.51
+          },
+          {
+            "id": "esco-1.2.1:occupation:5ffde298f5898253ec4c59e8d57807620ed9f8f880ba2ec2255bd8d1b17d1a94",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/9f508305-80ce-4111-8722-f2c9b4a44890",
+            "title": "product manager",
+            "score": 6.51,
+            "titleScore": 0,
+            "skillScore": 6.51
+          },
+          {
+            "id": "onet-31.0:occupation:e9cf5a39d9818a611f8f46bae0c099029d243a06bd6ebc9f820242eb5123f8e2",
+            "sourceId": "onet-31.0",
+            "externalId": "33-3021.06",
+            "title": "Intelligence Analysts",
+            "score": 5.23,
+            "titleScore": 0,
+            "skillScore": 5.23
+          }
+        ],
+        "recognizedSkills": [
+          {
+            "id": "esco-1.2.1:skill:378b1c634e13fda3713c96cacda52710393bf7ea6a6da3315d76244c7e42ad19",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/b011c8b4-76e1-4bbc-8bb9-1d205e7b618a",
+            "label": "market analysis",
+            "category": "Knowledge and Competencies",
+            "context": "listed",
+            "evidenceWeight": 0.8
+          },
+          {
+            "id": "esco-1.2.1:skill:4c9cfd91f1f3787568e1a243c7dea88d23d3aa1177a378fae77656daba499f33",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/1605025e-a179-421f-8f35-5b07d182a6b2",
+            "label": "web analytics",
+            "category": "Knowledge and Competencies",
+            "context": "listed",
+            "evidenceWeight": 0.6
+          },
+          {
+            "id": "esco-1.2.1:skill:50e0713a7f912cf1aee414ef0f258d83b8d2e05a4989fff1d33c165f44832456",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/dc9a236c-c640-43c3-812f-269403591edb",
+            "label": "customer relationship management",
+            "category": "Knowledge and Competencies",
+            "context": "listed",
+            "evidenceWeight": 0.6
+          },
+          {
+            "id": "esco-1.2.1:skill:aa608259c2418649fffc982ba299b4fee8402580bccc3aad5549b453f5624675",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/8770350e-746f-4adb-9556-18ca68104be6",
+            "label": "market research",
+            "category": "Knowledge and Competencies",
+            "context": "listed",
+            "evidenceWeight": 0.8
+          },
+          {
+            "id": "onet-31.0:skill:16368d40cedd733915f4e01dd7d7fc871c9d7a2710a77b40d62d4c17c0087a6e",
+            "sourceId": "onet-31.0",
+            "externalId": "software:2.E.9.d:google analytics",
+            "label": "Google Analytics",
+            "category": "Digital Tools and Software",
+            "context": "listed",
+            "evidenceWeight": 0.6
+          },
+          {
+            "id": "onet-31.0:skill:462cb51045f9c993e13d7f936885ecfc3ae1577141b865892e7a2993da9551ba",
+            "sourceId": "onet-31.0",
+            "externalId": "software:2.E.6.f:google",
+            "label": "Google",
+            "category": "Digital Tools and Software",
+            "context": "listed",
+            "evidenceWeight": 0.6
+          },
+          {
+            "id": "onet-31.0:skill:6d343dba290676646912dde593d4f838aefd81235839cbeca6950aaa1671f5ed",
+            "sourceId": "onet-31.0",
+            "externalId": "software:2.E.6.g:google analytics",
+            "label": "Google Analytics",
+            "category": "Digital Tools and Software",
+            "context": "listed",
+            "evidenceWeight": 0.6
+          }
+        ],
+        "allowRoleRecommendations": false,
+        "relevanceStatus": "role-uncertain",
+        "relevanceScore": null,
+        "recommendationStatus": "general-only",
+        "recommendationCount": 1,
+        "integrityStatus": "partial",
+        "integrityFindings": [],
+        "integrityPenaltyEligibleCount": 0
+      },
+      "repeatability": {
+        "executions": 2,
+        "identical": true
+      },
+      "timing": {
+        "durationsMs": [
+          2866.11,
+          2760.35
+        ],
+        "averageMs": 2813.23
+      }
+    },
+    {
+      "id": "B006",
+      "file": "resumes/B006.docx",
+      "category": "high-quality",
+      "sector": "engineering-construction",
+      "format": "docx",
+      "careerLevel": "fresher",
+      "market": "IN",
+      "layout": "single-column",
+      "split": "calibration",
+      "sha256": "c89e21f357aa5ee82c43fcfb7a7f97ea284e3ed1d9ebede55328a263373a3613",
+      "outcome": {
+        "status": "rejected",
+        "stage": "scoring",
+        "errorName": "ParserError",
+        "errorMessage": "Resume extraction could not be reliably verified.",
+        "extractionStatus": "uncertain",
+        "physicalLinesVerified": false,
+        "readingOrderReliable": true,
+        "detectedLayout": "unknown",
+        "columnCount": null,
+        "qualityScore": null,
+        "rawScore": null,
+        "qualityBand": null,
+        "qualityStatus": null,
+        "qualityCoverage": null,
+        "structureStatus": null,
+        "maximumScore": null,
+        "caps": [],
+        "occupationalStatus": null,
+        "analysisCoverage": null,
+        "nlpCoverage": null,
+        "rankingCoverage": null,
+        "roleConfidence": null,
+        "primaryRole": null,
+        "rankedOccupations": [],
+        "recognizedSkills": [],
+        "allowRoleRecommendations": false,
+        "relevanceStatus": null,
+        "relevanceScore": null,
+        "recommendationStatus": null,
+        "recommendationCount": 0,
+        "integrityStatus": null,
+        "integrityFindings": [],
+        "integrityPenaltyEligibleCount": 0
+      },
+      "repeatability": {
+        "executions": 2,
+        "identical": true
+      },
+      "timing": {
+        "durationsMs": [
+          75.95,
+          65.34
+        ],
+        "averageMs": 70.65
+      }
+    },
+    {
+      "id": "B007",
+      "file": "resumes/B007.pdf",
+      "category": "low-quality",
+      "sector": "healthcare",
+      "format": "pdf",
+      "careerLevel": "fresher",
+      "market": "IN",
+      "layout": "single-column",
+      "split": "calibration",
+      "sha256": "f2ccbcbfad7a55c1e782e0060665198d00cb5eb9d08b9ba044c19d84b944dc77",
+      "outcome": {
+        "status": "scored",
+        "stage": "completed",
+        "errorName": null,
+        "errorMessage": null,
+        "extractionStatus": "reliable",
+        "physicalLinesVerified": true,
+        "readingOrderReliable": true,
+        "detectedLayout": "single-column",
+        "columnCount": 1,
+        "qualityScore": 56,
+        "rawScore": 56,
+        "qualityBand": "poor",
+        "qualityStatus": "provisional",
+        "qualityCoverage": 94,
+        "structureStatus": "fail",
+        "maximumScore": 79,
+        "caps": [],
+        "occupationalStatus": "completed",
+        "analysisCoverage": "complete",
+        "nlpCoverage": "complete",
+        "rankingCoverage": "complete",
+        "roleConfidence": "insufficient",
+        "primaryRole": null,
+        "rankedOccupations": [],
+        "recognizedSkills": [
+          {
+            "id": "esco-1.2.1:skill:55013298be86962b4a7847f3b6fd6f080c285f55532a31c0852c3253b406c8da",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/83e6510b-ffeb-4aec-959c-4265fd0ff7b7",
+            "label": "attend to detail",
+            "category": "Unclassified Skills",
+            "context": "listed",
+            "evidenceWeight": 0.6
+          }
+        ],
+        "allowRoleRecommendations": false,
+        "relevanceStatus": "role-uncertain",
+        "relevanceScore": null,
+        "recommendationStatus": "general-only",
+        "recommendationCount": 1,
+        "integrityStatus": "partial",
+        "integrityFindings": [],
+        "integrityPenaltyEligibleCount": 0
+      },
+      "repeatability": {
+        "executions": 2,
+        "identical": true
+      },
+      "timing": {
+        "durationsMs": [
+          2615.88,
+          2474.37
+        ],
+        "averageMs": 2545.13
+      }
+    },
+    {
+      "id": "B008",
+      "file": "resumes/B008.pdf",
+      "category": "low-quality",
+      "sector": "logistics-supply-chain",
+      "format": "pdf",
+      "careerLevel": "fresher",
+      "market": "IN",
+      "layout": "single-column",
+      "split": "calibration",
+      "sha256": "be05b1348748dd46e234e439d7e742c301d9e74b7ea07d01bcb4f0d21d88a04e",
+      "outcome": {
+        "status": "scored",
+        "stage": "completed",
+        "errorName": null,
+        "errorMessage": null,
+        "extractionStatus": "reliable",
+        "physicalLinesVerified": true,
+        "readingOrderReliable": true,
+        "detectedLayout": "single-column",
+        "columnCount": 1,
+        "qualityScore": 56,
+        "rawScore": 56,
+        "qualityBand": "poor",
+        "qualityStatus": "provisional",
+        "qualityCoverage": 94,
+        "structureStatus": "fail",
+        "maximumScore": 79,
+        "caps": [],
+        "occupationalStatus": "completed",
+        "analysisCoverage": "complete",
+        "nlpCoverage": "complete",
+        "rankingCoverage": "complete",
+        "roleConfidence": "ambiguous",
+        "primaryRole": null,
+        "rankedOccupations": [
+          {
+            "id": "esco-1.2.1:occupation:ca2090093820242beab72c8c0880b9f8c8e0c6b96d06f07916b7c7fc0c54afb0",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/c4071145-a774-4cf4-aefa-ae18a385cca4",
+            "title": "logistics engineer",
+            "score": 13.11,
+            "titleScore": 0,
+            "skillScore": 13.11
+          },
+          {
+            "id": "esco-1.2.1:occupation:e7f07288a9824b11b872d7ae76465f78d99f02d33c91dab05d8acb343dd50268",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/51cd3a7a-eae6-4dc6-9f24-179d7ec6d230",
+            "title": "logistics analyst",
+            "score": 12.86,
+            "titleScore": 0,
+            "skillScore": 12.86
+          },
+          {
+            "id": "esco-1.2.1:occupation:c746e4d097ace53c89ea3eaf324d35d23c7b9e35bf896070364b2401af692bdb",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/aeb7c6bd-22c9-43c2-8551-a1cc2560584f",
+            "title": "forecast manager",
+            "score": 12.27,
+            "titleScore": 0,
+            "skillScore": 12.27
+          },
+          {
+            "id": "esco-1.2.1:occupation:4a5380862b8217ede28e9955a395fd63ff6d5f0c4e9a9ff5c017aa0dce8093ce",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/aacc3918-b5d3-484b-9480-5d29aa550d74",
+            "title": "supply chain manager",
+            "score": 12.27,
+            "titleScore": 0,
+            "skillScore": 12.27
+          },
+          {
+            "id": "esco-1.2.1:occupation:e4a0d12d7e0b23c9a41148cd5030f75283ca6418c17fee6c96424b1d75229113",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/c6bd511a-d966-4df9-a48e-4f800354f268",
+            "title": "operations manager",
+            "score": 10.79,
+            "titleScore": 0,
+            "skillScore": 10.79
+          },
+          {
+            "id": "esco-1.2.1:occupation:b0c262fb8596138de7610d8378824bee23e934b8399dcac18fba7a537b88d38e",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/555235ce-8c45-409b-a6c9-83e69c2d2bce",
+            "title": "military engineer",
+            "score": 9.14,
+            "titleScore": 0,
+            "skillScore": 9.14
+          },
+          {
+            "id": "esco-1.2.1:occupation:572f07d7136989623b8ef9b846371b1d99808342aea5c82d67458372cd723186",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/b42c5ed4-c6e4-4694-934f-96127719cc43",
+            "title": "facilities manager",
+            "score": 9.08,
+            "titleScore": 0,
+            "skillScore": 9.08
+          },
+          {
+            "id": "esco-1.2.1:occupation:3612f2cfc9d10fc4e166161472175cc979140238faa3b20ee63a84cf91683d81",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/377865f0-c327-4599-8c7e-d428c6588edf",
+            "title": "purchasing manager",
+            "score": 8.59,
+            "titleScore": 0,
+            "skillScore": 8.59
+          },
+          {
+            "id": "esco-1.2.1:occupation:b586b602ba254abc537d49cb58a9829d8c43256084a3726f05422b4a6ef908ac",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/9f12704c-5e6c-47b0-a866-3b92663e6a4b",
+            "title": "resource manager",
+            "score": 8.59,
+            "titleScore": 0,
+            "skillScore": 8.59
+          },
+          {
+            "id": "esco-1.2.1:occupation:ef81830dbeba9797d539d7aeaeceadbff7b6d5e522080f640427114b96989ad5",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/db4f28ff-c208-4830-ab8b-4b07776db134",
+            "title": "artistic director",
+            "score": 7.37,
+            "titleScore": 0,
+            "skillScore": 7.37
+          }
+        ],
+        "recognizedSkills": [
+          {
+            "id": "esco-1.2.1:skill:0cefd7907eb3a8d45874ae43026043e3f786478acccb66001b987182328a3ebe",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/020b3c27-bae1-4b85-9d6f-eccee0f5ed99",
+            "label": "manage supplies",
+            "category": "Management and Leadership",
+            "context": "listed",
+            "evidenceWeight": 0.6
+          },
+          {
+            "id": "esco-1.2.1:skill:1d7950739ab3e20b7c7eedfc6c23a87bb754dc7d7ced7d4f5e1482059ac95394",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/96d549bb-3e62-4c45-92a7-f114df089581",
+            "label": "analyse supply chain strategies",
+            "category": "Analytical Skills",
+            "context": "listed",
+            "evidenceWeight": 0.6
+          },
+          {
+            "id": "esco-1.2.1:skill:7f21297747c05428c4b0531b0592ce35035bc6842e3a67acec5ef8466025c7f7",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/953c0b65-537a-42fe-a90b-26cd36c64361",
+            "label": "manage logistics",
+            "category": "Management and Leadership",
+            "context": "studied",
+            "evidenceWeight": 0.8
+          },
+          {
+            "id": "esco-1.2.1:skill:c001d1c33ef18a8bbd0718e0b404fc55853f6a1e775c1efcc3762a441a5e80c4",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/e843973c-23dd-416a-8a9c-9e89512542fb",
+            "label": "logistics",
+            "category": "Knowledge and Competencies",
+            "context": "studied",
+            "evidenceWeight": 0.8
+          },
+          {
+            "id": "esco-1.2.1:skill:fc18ead5a788a030d282c66cb0a0739c7d7a22e2c49a716394418a4e496f3dcd",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/f929c89e-c363-4132-a918-e021d57b307c",
+            "label": "supply chain management",
+            "category": "Knowledge and Competencies",
+            "context": "listed",
+            "evidenceWeight": 0.6
+          }
+        ],
+        "allowRoleRecommendations": false,
+        "relevanceStatus": "role-uncertain",
+        "relevanceScore": null,
+        "recommendationStatus": "general-only",
+        "recommendationCount": 1,
+        "integrityStatus": "partial",
+        "integrityFindings": [],
+        "integrityPenaltyEligibleCount": 0
+      },
+      "repeatability": {
+        "executions": 2,
+        "identical": true
+      },
+      "timing": {
+        "durationsMs": [
+          3256.8,
+          3382.77
+        ],
+        "averageMs": 3319.79
+      }
+    },
+    {
+      "id": "B009",
+      "file": "resumes/B009.pdf",
+      "category": "medium-quality",
+      "sector": "education-training",
+      "format": "pdf",
+      "careerLevel": "fresher",
+      "market": "IN",
+      "layout": "single-column",
+      "split": "calibration",
+      "sha256": "2444b28fb54306e7e2a06abb6ec56ff90e5e93c7cddc86270d51a69f2670ffff",
+      "outcome": {
+        "status": "scored",
+        "stage": "completed",
+        "errorName": null,
+        "errorMessage": null,
+        "extractionStatus": "reliable",
+        "physicalLinesVerified": true,
+        "readingOrderReliable": true,
+        "detectedLayout": "single-column",
+        "columnCount": 1,
+        "qualityScore": 79,
+        "rawScore": 81,
+        "qualityBand": "fair",
+        "qualityStatus": "provisional",
+        "qualityCoverage": 94,
+        "structureStatus": "fail",
+        "maximumScore": 79,
+        "caps": [
+          {
+            "max": 79,
+            "reason": "The resume does not meet the mandatory Posting Global Resume Structure Standard."
+          }
+        ],
+        "occupationalStatus": "completed",
+        "analysisCoverage": "complete",
+        "nlpCoverage": "complete",
+        "rankingCoverage": "complete",
+        "roleConfidence": "insufficient",
+        "primaryRole": null,
+        "rankedOccupations": [],
+        "recognizedSkills": [
+          {
+            "id": "esco-1.2.1:skill:1799005195d2a9fa691c5d41bcc628dcd68e4f09e61892fd216f3ad8d8272556",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/e49f4158-9d4c-425d-bf32-dfe89b19840a",
+            "label": "plan",
+            "category": "Unclassified Skills",
+            "context": "demonstrated",
+            "evidenceWeight": 1
+          }
+        ],
+        "allowRoleRecommendations": false,
+        "relevanceStatus": "role-uncertain",
+        "relevanceScore": null,
+        "recommendationStatus": "general-only",
+        "recommendationCount": 1,
+        "integrityStatus": "partial",
+        "integrityFindings": [],
+        "integrityPenaltyEligibleCount": 0
+      },
+      "repeatability": {
+        "executions": 2,
+        "identical": true
+      },
+      "timing": {
+        "durationsMs": [
+          2549.17,
+          2457.5
+        ],
+        "averageMs": 2503.34
+      }
+    },
+    {
+      "id": "B010",
+      "file": "resumes/B010.pdf",
+      "category": "low-quality",
+      "sector": "hospitality-customer-service",
+      "format": "pdf",
+      "careerLevel": "fresher",
+      "market": "IN",
+      "layout": "single-column",
+      "split": "calibration",
+      "sha256": "671baaff47224b92ab81b3965136f88ba7ba59131ee323ac26aefbce53162eb9",
+      "outcome": {
+        "status": "scored",
+        "stage": "completed",
+        "errorName": null,
+        "errorMessage": null,
+        "extractionStatus": "reliable",
+        "physicalLinesVerified": true,
+        "readingOrderReliable": true,
+        "detectedLayout": "single-column",
+        "columnCount": 1,
+        "qualityScore": 56,
+        "rawScore": 56,
+        "qualityBand": "poor",
+        "qualityStatus": "provisional",
+        "qualityCoverage": 94,
+        "structureStatus": "fail",
+        "maximumScore": 79,
+        "caps": [],
+        "occupationalStatus": "completed",
+        "analysisCoverage": "complete",
+        "nlpCoverage": "complete",
+        "rankingCoverage": "complete",
+        "roleConfidence": "insufficient",
+        "primaryRole": null,
+        "rankedOccupations": [
+          {
+            "id": "esco-1.2.1:occupation:9b52489c61b65831889b1807b287fabef4852c5267d3d00d73494df846453a33",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/c6239b9e-5973-4b0a-a2ed-4c4b41331e04",
+            "title": "adult community care worker",
+            "score": 5.64,
+            "titleScore": 0,
+            "skillScore": 5.64
+          },
+          {
+            "id": "esco-1.2.1:occupation:a005f23173904f221603b44481f4b373d90f8299f81a32cdc91717bdd0220e5f",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/98e58946-3227-4f6c-a5d1-5892fe76883d",
+            "title": "after-sales service technician",
+            "score": 5.64,
+            "titleScore": 0,
+            "skillScore": 5.64
+          },
+          {
+            "id": "esco-1.2.1:occupation:068564cf2585bacc3f6b0cc8c7ccfd8f04269aa499227c558a71d20af4b315fd",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/2ff9e53c-6e7f-42af-8d71-b5dd7f283089",
+            "title": "bank teller",
+            "score": 5.64,
+            "titleScore": 0,
+            "skillScore": 5.64
+          },
+          {
+            "id": "esco-1.2.1:occupation:d8ad270d449accf5a9a1e2d3ad5bb382b1aa8f7d8e503ef51c0b477d52d36eee",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/33e3a746-f209-4a1a-96df-301505531cb2",
+            "title": "beauty salon manager",
+            "score": 5.64,
+            "titleScore": 0,
+            "skillScore": 5.64
+          },
+          {
+            "id": "esco-1.2.1:occupation:192bed07bc4d0bcdd62fd61958d036d01681b4365fd9acb07c002b673f009423",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/4d6d9057-5167-4158-8bc1-cc2f89d73fd7",
+            "title": "beauty vocational teacher",
+            "score": 5.64,
+            "titleScore": 0,
+            "skillScore": 5.64
+          },
+          {
+            "id": "esco-1.2.1:occupation:55701ac733005743df6956605621ce33973755972c8c9889f52dac8d7e4ef8ac",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/2171a849-4065-411c-8390-835b7782ed8b",
+            "title": "bed and breakfast operator",
+            "score": 5.64,
+            "titleScore": 0,
+            "skillScore": 5.64
+          },
+          {
+            "id": "esco-1.2.1:occupation:861ed1d30be82ed20d467aa5ce02211bd8f1a7a46d663859b71462b3c679c41c",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/87e40e79-16fb-4391-9dcb-c15f40e026c1",
+            "title": "betting manager",
+            "score": 5.64,
+            "titleScore": 0,
+            "skillScore": 5.64
+          },
+          {
+            "id": "esco-1.2.1:occupation:96d8e921d6be244e5891fa9bc04b4314c8ca1538af7b47f080f2b5d70b9a94c4",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/9a6d8a84-a8a9-4c9b-9ead-59a710e93759",
+            "title": "business and marketing vocational teacher",
+            "score": 5.64,
+            "titleScore": 0,
+            "skillScore": 5.64
+          },
+          {
+            "id": "esco-1.2.1:occupation:8db27b67d7fb7c696501946e8c7822ade2f7b7a08ec91533deb53d395fbd47d8",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/dd25a2b0-add0-4ae2-bd85-bb644e0d0c39",
+            "title": "call centre manager",
+            "score": 5.64,
+            "titleScore": 0,
+            "skillScore": 5.64
+          },
+          {
+            "id": "esco-1.2.1:occupation:5d88ab51d4f6a3b1248d738469824d5d25a553e93730bab097eb652662d777b0",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/f4525ed8-54eb-4a3b-90db-55cc01b0d9fd",
+            "title": "care home worker",
+            "score": 5.64,
+            "titleScore": 0,
+            "skillScore": 5.64
+          }
+        ],
+        "recognizedSkills": [
+          {
+            "id": "esco-1.2.1:skill:07fc33643cbfac558eeed5f88727ee9f7c0c0992cd35ceab318d4ff09b95a63d",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/15a33d76-4640-438d-ae64-fdc0c1d3eebc",
+            "label": "customer service",
+            "category": "Knowledge and Competencies",
+            "context": "listed",
+            "evidenceWeight": 0.6
+          }
+        ],
+        "allowRoleRecommendations": false,
+        "relevanceStatus": "role-uncertain",
+        "relevanceScore": null,
+        "recommendationStatus": "general-only",
+        "recommendationCount": 1,
+        "integrityStatus": "partial",
+        "integrityFindings": [],
+        "integrityPenaltyEligibleCount": 0
+      },
+      "repeatability": {
+        "executions": 2,
+        "identical": true
+      },
+      "timing": {
+        "durationsMs": [
+          2762.26,
+          2765.97
+        ],
+        "averageMs": 2764.12
+      }
+    },
+    {
+      "id": "B011",
+      "file": "resumes/B011.docx",
+      "category": "low-quality",
+      "sector": "information-technology",
+      "format": "docx",
+      "careerLevel": "experienced",
+      "market": "IN",
+      "layout": "single-column",
+      "split": "calibration",
+      "sha256": "f0a1fb5bea053b1e84973b75cc48c44b2c943c16b555b9cf5d77b12d30c72e95",
+      "outcome": {
+        "status": "rejected",
+        "stage": "scoring",
+        "errorName": "ParserError",
+        "errorMessage": "Resume extraction could not be reliably verified.",
+        "extractionStatus": "uncertain",
+        "physicalLinesVerified": false,
+        "readingOrderReliable": true,
+        "detectedLayout": "unknown",
+        "columnCount": null,
+        "qualityScore": null,
+        "rawScore": null,
+        "qualityBand": null,
+        "qualityStatus": null,
+        "qualityCoverage": null,
+        "structureStatus": null,
+        "maximumScore": null,
+        "caps": [],
+        "occupationalStatus": null,
+        "analysisCoverage": null,
+        "nlpCoverage": null,
+        "rankingCoverage": null,
+        "roleConfidence": null,
+        "primaryRole": null,
+        "rankedOccupations": [],
+        "recognizedSkills": [],
+        "allowRoleRecommendations": false,
+        "relevanceStatus": null,
+        "relevanceScore": null,
+        "recommendationStatus": null,
+        "recommendationCount": 0,
+        "integrityStatus": null,
+        "integrityFindings": [],
+        "integrityPenaltyEligibleCount": 0
+      },
+      "repeatability": {
+        "executions": 2,
+        "identical": true
+      },
+      "timing": {
+        "durationsMs": [
+          102.95,
+          60.36
+        ],
+        "averageMs": 81.66
+      }
+    },
+    {
+      "id": "B013",
+      "file": "resumes/B013.pdf",
+      "category": "low-quality",
+      "sector": "finance-accounting",
+      "format": "pdf",
+      "careerLevel": "experienced",
+      "market": "IN",
+      "layout": "single-column",
+      "split": "calibration",
+      "sha256": "72385ac7ebea7496160c190231059d7b91ab7b5368208f3cd2d81716908df1d8",
+      "outcome": {
+        "status": "scored",
+        "stage": "completed",
+        "errorName": null,
+        "errorMessage": null,
+        "extractionStatus": "reliable",
+        "physicalLinesVerified": true,
+        "readingOrderReliable": true,
+        "detectedLayout": "single-column",
+        "columnCount": 1,
+        "qualityScore": 53,
+        "rawScore": 53,
+        "qualityBand": "poor",
+        "qualityStatus": "provisional",
+        "qualityCoverage": 94,
+        "structureStatus": "fail",
+        "maximumScore": 79,
+        "caps": [],
+        "occupationalStatus": "completed",
+        "analysisCoverage": "complete",
+        "nlpCoverage": "complete",
+        "rankingCoverage": "complete",
+        "roleConfidence": "insufficient",
+        "primaryRole": null,
+        "rankedOccupations": [
+          {
+            "id": "esco-1.2.1:occupation:f632d6862130ec35544eb5bf0da44211329f27e5b17e4dbe0ff8335a81691689",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/b680251e-b3c7-4029-9849-66a95081801c",
+            "title": "bank treasurer",
+            "score": 2.96,
+            "titleScore": 0,
+            "skillScore": 2.96
+          },
+          {
+            "id": "esco-1.2.1:occupation:861ed1d30be82ed20d467aa5ce02211bd8f1a7a46d663859b71462b3c679c41c",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/87e40e79-16fb-4391-9dcb-c15f40e026c1",
+            "title": "betting manager",
+            "score": 2.96,
+            "titleScore": 0,
+            "skillScore": 2.96
+          },
+          {
+            "id": "esco-1.2.1:occupation:080c24687fd8fb3201c054d90e4f31b1f23d878f4b0c48e9a952c2ee5a2d6433",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/0917ab6b-18a8-4cfd-8e7a-843b88cf9457",
+            "title": "branch manager",
+            "score": 2.96,
+            "titleScore": 0,
+            "skillScore": 2.96
+          },
+          {
+            "id": "esco-1.2.1:occupation:e0870a6a98de3736ebc019a87a629494d577891e096e9621f7b5ba47f2aac214",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/3db35c88-bcb7-4de4-914a-9a9839a3c911",
+            "title": "business administration vocational teacher",
+            "score": 2.96,
+            "titleScore": 0,
+            "skillScore": 2.96
+          },
+          {
+            "id": "esco-1.2.1:occupation:87311fb94b7362bb127aaba670b12b54b0b8d7c6b8f52091d4b1c3878fb90247",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/8d586ee9-0ab1-4155-a3b0-2ca786c8e48c",
+            "title": "financial analyst",
+            "score": 2.96,
+            "titleScore": 0,
+            "skillScore": 2.96
+          },
+          {
+            "id": "esco-1.2.1:occupation:be5fe40375c78867ff3a517341b8dcdba4f3d642269d1b14e0f6c4016705fb74",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/1ad59946-d13e-441e-9b36-56e1df055e21",
+            "title": "financial auditor",
+            "score": 2.96,
+            "titleScore": 0,
+            "skillScore": 2.96
+          },
+          {
+            "id": "esco-1.2.1:occupation:80383cc2d2199be20c7a1b80e8f0aaec473ae791e98a3ef8786c2e6949d03837",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/30f3ea93-882a-4525-841c-1d5b4b64076f",
+            "title": "financial manager",
+            "score": 2.96,
+            "titleScore": 0,
+            "skillScore": 2.96
+          },
+          {
+            "id": "esco-1.2.1:occupation:fcd1e13793003aed90a1124bf8a2e88032a8b2f86edbf3010de6ab06316bf1ca",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/e1587bbb-2d4e-4726-839a-7f4895c440e7",
+            "title": "headteacher",
+            "score": 2.96,
+            "titleScore": 0,
+            "skillScore": 2.96
+          },
+          {
+            "id": "esco-1.2.1:occupation:4eaea390d1ef3330e8c6b2cf97203748b0f724d236caee6a694c422858fbf028",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/eda6cb5e-c27a-4661-b536-eadeb387dee3",
+            "title": "bicycle shop manager",
+            "score": 1.48,
+            "titleScore": 0,
+            "skillScore": 1.48
+          },
+          {
+            "id": "esco-1.2.1:occupation:96d8e921d6be244e5891fa9bc04b4314c8ca1538af7b47f080f2b5d70b9a94c4",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/9a6d8a84-a8a9-4c9b-9ead-59a710e93759",
+            "title": "business and marketing vocational teacher",
+            "score": 1.48,
+            "titleScore": 0,
+            "skillScore": 1.48
+          }
+        ],
+        "recognizedSkills": [
+          {
+            "id": "esco-1.2.1:skill:25c3ed8019a6b383688b266853e90da964234c0635729f181639fb1edec54638",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/ecc18804-a466-40d9-98b4-fba5cd67dd4b",
+            "label": "accounting",
+            "category": "Knowledge and Competencies",
+            "context": "listed",
+            "evidenceWeight": 0.6
+          },
+          {
+            "id": "esco-1.2.1:skill:69b01a65def81e061bbbc81e278ea1a50c36ebc8618b3f8835c1921ae2fc98ef",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/be6ab363-3de1-427f-a8ef-85d5b0250822",
+            "label": "report facts",
+            "category": "Professional and Interpersonal Skills",
+            "context": "listed",
+            "evidenceWeight": 0.6
+          }
+        ],
+        "allowRoleRecommendations": false,
+        "relevanceStatus": "role-uncertain",
+        "relevanceScore": null,
+        "recommendationStatus": "general-only",
+        "recommendationCount": 1,
+        "integrityStatus": "partial",
+        "integrityFindings": [],
+        "integrityPenaltyEligibleCount": 0
+      },
+      "repeatability": {
+        "executions": 2,
+        "identical": true
+      },
+      "timing": {
+        "durationsMs": [
+          2598.84,
+          2451.59
+        ],
+        "averageMs": 2525.22
+      }
+    }
+  ]
+}

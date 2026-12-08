@@ -4,7 +4,7 @@ import type {
 } from "./ranking";
 
 export const ROLE_CONFIDENCE_CONFIG = {
-  version: "1.0.0",
+  version: "1.1.0",
 
   minimumScore: 5,
   minimumSkillCount: 3,
@@ -13,6 +13,14 @@ export const ROLE_CONFIDENCE_CONFIG = {
   strongHeaderStrength: 80,
   highConfidenceMargin: 5,
   maximumAlternatives: 5,
+
+  fresher: {
+    minimumRelevantSkills: 4,
+    minimumDemonstratedSkills: 2,
+    minimumSupportingSources: 2,
+    minimumSpecificity: 0.5,
+    minimumRelativeMargin: 0.2,
+  },
 } as const;
 
 export type RoleConfidenceStatus =
@@ -87,6 +95,91 @@ function countSupportingSources(
         (item) => item.phrase.source
       )
   ).size;
+}
+
+function hasFresherCorroboration(
+  role: RankedRole
+): boolean {
+  const config =
+    ROLE_CONFIDENCE_CONFIG.fresher;
+
+  const relevantSkills =
+    role.matchedSkills.filter(
+      (item) =>
+        !item.skill.conflicting &&
+        item.skill.weight > 0 &&
+        Number.isFinite(item.specificity) &&
+        item.specificity >=
+          config.minimumSpecificity &&
+        (
+          item.skill.context ===
+            "demonstrated" ||
+          item.skill.context ===
+            "studied" ||
+          item.skill.context ===
+            "listed"
+        )
+    );
+
+  const uniqueSkills = new Set(
+    relevantSkills.map(
+      (item) =>
+        item.skill.normalizedLabel
+    )
+  );
+
+  const demonstratedSkills = new Set(
+    relevantSkills
+      .filter(
+        (item) =>
+          item.skill.context ===
+            "demonstrated"
+      )
+      .map(
+        (item) =>
+          item.skill.normalizedLabel
+      )
+  );
+
+  const supportingEvidence =
+    role.titleEvidence.filter(
+      (item) =>
+        item.phrase.intent !==
+          "aspirational" &&
+        item.strength >= 30 &&
+        item.phrase.source !== "header"
+    );
+
+  const supportingSources = new Set(
+    supportingEvidence.map(
+      (item) => item.phrase.source
+    )
+  );
+
+  const hasPracticalOrAcademicEvidence =
+    supportingEvidence.some(
+      (item) =>
+        item.phrase.source ===
+          "projects" ||
+        item.phrase.source ===
+          "internships" ||
+        item.phrase.source ===
+          "experience" ||
+        item.phrase.source ===
+          "education" ||
+        item.phrase.source ===
+          "training"
+    );
+
+  return (
+    uniqueSkills.size >=
+      config.minimumRelevantSkills &&
+    demonstratedSkills.size >=
+      config.minimumDemonstratedSkills &&
+    supportingSources.size >=
+      config.minimumSupportingSources &&
+    hasPracticalOrAcademicEvidence
+  );
 }
 
 function round(
@@ -192,8 +285,13 @@ export function assessRoleConfidence(
   const supportingSources =
     countSupportingSources(first);
 
+  const fresherCorroborated =
+    ranking.careerLevel === "fresher" &&
+    hasFresherCorroboration(first);
+
   if (
     !declared &&
+    !fresherCorroborated &&
     first.matchedSkillCount <
       config.minimumSkillCount &&
     supportingSources < 2
@@ -254,6 +352,14 @@ export function assessRoleConfidence(
     absoluteMargin >=
       config.highConfidenceMargin;
 
+  const sufficientFresherMargin =
+    sufficientMargin &&
+    (
+      relativeMargin === null ||
+      relativeMargin >=
+        config.fresher.minimumRelativeMargin
+    );
+
   result.primaryRole = first;
 
   result.alternatives = roles.slice(
@@ -272,6 +378,22 @@ export function assessRoleConfidence(
 
     result.reasons.push(
       "Declared professional title is supported by additional evidence."
+    );
+
+    return result;
+  }
+
+  if (
+    !declared &&
+    fresherCorroborated &&
+    sufficientFresherMargin
+  ) {
+    result.status = "high";
+
+    result.allowRoleRecommendations = true;
+
+    result.reasons.push(
+      "Occupation evidence is supported by relevant skills and independent practical or academic evidence."
     );
 
     return result;

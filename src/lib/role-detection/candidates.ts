@@ -6,6 +6,10 @@ import type {
   PreparedResume,
 } from "@/lib/preprocessing";
 
+import type {
+  OccupationMatch,
+} from "@/lib/knowledge";
+
 import {
   extractRoleEvidence,
 } from "./evidence";
@@ -52,14 +56,40 @@ export function createRoleLookupBatches(
   return batches;
 }
 
+function calculateAmbiguityFactor(
+  normalizedTerm: string,
+  match: OccupationMatch,
+  distinctOccupationCount: number
+): number {
+  const exactCanonicalMatch =
+    match.normalized_title ===
+    normalizedTerm;
+
+  if (exactCanonicalMatch) {
+    return 1;
+  }
+
+  if (distinctOccupationCount <= 1) {
+    return 1;
+  }
+
+  return 1 / Math.sqrt(
+    distinctOccupationCount
+  );
+}
+
 function calculateEvidenceStrength(
   phrase: RoleTitlePhrase,
-  matchPriority: number
+  match: OccupationMatch,
+  distinctOccupationCount: number
 ): number {
   const aliasFactor =
     Math.max(
       0,
-      Math.min(100, matchPriority)
+      Math.min(
+        100,
+        match.match_priority
+      )
     ) / 100;
 
   const intentFactor =
@@ -72,11 +102,19 @@ function calculateEvidenceStrength(
       ? 1
       : 0.85;
 
+  const ambiguityFactor =
+    calculateAmbiguityFactor(
+      phrase.normalizedTerm,
+      match,
+      distinctOccupationCount
+    );
+
   return Math.round(
     phrase.strength *
       aliasFactor *
       intentFactor *
-      completenessFactor
+      completenessFactor *
+      ambiguityFactor
   );
 }
 
@@ -100,7 +138,8 @@ export async function generateRoleCandidates(
     ...evidence.warnings,
   ];
 
-  let truncated = evidence.truncated;
+  let truncated =
+    evidence.truncated;
 
   const uniqueTerms = Array.from(
     new Set(evidence.lookupTerms)
@@ -188,7 +227,46 @@ export async function generateRoleCandidates(
         continue;
       }
 
+      const uniqueMatches =
+        new Map<string, OccupationMatch>();
+
       for (const match of result.matches) {
+        const previous =
+          uniqueMatches.get(match.id);
+
+        if (
+          !previous ||
+          match.match_priority >
+            previous.match_priority ||
+          (
+            match.match_priority ===
+              previous.match_priority &&
+            compareText(
+              match.matched_alias,
+              previous.matched_alias
+            ) < 0
+          )
+        ) {
+          uniqueMatches.set(
+            match.id,
+            match
+          );
+        }
+      }
+
+      const distinctOccupationCount =
+        uniqueMatches.size;
+
+      const matches = Array.from(
+        uniqueMatches.values()
+      ).sort(
+        (a, b) =>
+          b.match_priority -
+            a.match_priority ||
+          compareText(a.id, b.id)
+      );
+
+      for (const match of matches) {
         matchedTerms.add(
           result.normalizedTerm
         );
@@ -240,14 +318,22 @@ export async function generateRoleCandidates(
           const strength =
             calculateEvidenceStrength(
               phrase,
-              match_priority
+              match,
+              distinctOccupationCount
             );
 
           const item: RoleCandidateEvidence = {
             phrase,
-            matchedAlias: matched_alias,
-            matchType: match_type,
-            matchPriority: match_priority,
+
+            matchedAlias:
+              matched_alias,
+
+            matchType:
+              match_type,
+
+            matchPriority:
+              match_priority,
+
             strength,
           };
 

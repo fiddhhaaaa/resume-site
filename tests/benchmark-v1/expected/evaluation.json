@@ -1,0 +1,1051 @@
+[
+  {
+    "id": "B002",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": null,
+    "occupationTitle": null,
+    "occupationAmbiguous": true,
+    "skillLabels": [
+      "Bookkeeping",
+      "Financial Reporting",
+      "Microsoft Excel",
+      "Python",
+      "SQL"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B004",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "high",
+    "occupationTitle": "Human Resources Officer",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Employee Relations",
+      "HRIS",
+      "Onboarding",
+      "Payroll",
+      "Performance Management",
+      "Recruitment"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B012",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "medium",
+    "occupationTitle": "Data Analyst",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Microsoft Excel",
+      "Power BI",
+      "Python",
+      "SQL"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B016",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "medium",
+    "occupationTitle": "Civil Engineer",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "AutoCAD",
+      "Construction Management",
+      "Project Planning",
+      "Site Inspection"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B022",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": "low",
+    "occupationTitle": "Data Analyst",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Python",
+      "SQL"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B023",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": "low",
+    "occupationTitle": "Accountant",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Bookkeeping",
+      "Financial Reporting"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B024",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "high",
+    "occupationTitle": "Human Resources Officer",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Employee Relations",
+      "HRIS",
+      "Onboarding",
+      "Payroll",
+      "Performance Management",
+      "Recruitment"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B025",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "medium",
+    "occupationTitle": "Marketing Specialist",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Digital Marketing",
+      "Google Analytics",
+      "Market Research",
+      "SEO"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B029",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": "low",
+    "occupationTitle": "Teacher",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Classroom Management",
+      "Lesson Planning"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B032",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "medium",
+    "occupationTitle": "Data Analyst",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Microsoft Excel",
+      "Power BI",
+      "Python",
+      "SQL"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B034",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": "low",
+    "occupationTitle": "Human Resources Officer",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Onboarding",
+      "Recruitment"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B035",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": null,
+    "occupationTitle": "Marketing Specialist",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "CRM",
+      "Content Marketing",
+      "Digital Marketing",
+      "Google Analytics",
+      "Market Research",
+      "SEO"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B036",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "high",
+    "occupationTitle": "Civil Engineer",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "AutoCAD",
+      "Construction Management",
+      "Project Planning",
+      "Quality Control",
+      "Risk Assessment",
+      "Site Inspection"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B041",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": null,
+    "occupationTitle": "Software Developer",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Docker",
+      "Git",
+      "JavaScript",
+      "PostgreSQL",
+      "Python",
+      "REST API"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B043",
+    "split": "evaluation",
+    "readable": false,
+    "structure": "uncertain",
+    "qualityBand": null,
+    "occupationTitle": null,
+    "occupationAmbiguous": false,
+    "skillLabels": [],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B044",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "high",
+    "occupationTitle": "Human Resources Officer",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Employee Relations",
+      "HRIS",
+      "Onboarding",
+      "Payroll",
+      "Performance Management",
+      "Recruitment"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B047",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": null,
+    "occupationTitle": null,
+    "occupationAmbiguous": true,
+    "skillLabels": [
+      "Clinical Assessment",
+      "Infection Control",
+      "Inventory Management",
+      "Patient Care",
+      "Supply Chain Management",
+      "Warehouse Management"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B049",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "high",
+    "occupationTitle": "Teacher",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Classroom Management",
+      "Communication",
+      "Curriculum Development",
+      "Educational Technology",
+      "Lesson Planning",
+      "Student Assessment"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B051",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": null,
+    "occupationTitle": null,
+    "occupationAmbiguous": true,
+    "skillLabels": [
+      "Git",
+      "JavaScript",
+      "Microsoft Excel",
+      "Python",
+      "SQL"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B054",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "medium",
+    "occupationTitle": "Human Resources Officer",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Employee Relations",
+      "Onboarding",
+      "Payroll",
+      "Recruitment"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B058",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": null,
+    "occupationTitle": "Logistics Coordinator",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Freight Forwarding",
+      "Inventory Management",
+      "Microsoft Excel",
+      "Procurement",
+      "Supply Chain Management",
+      "Warehouse Management"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B066",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": null,
+    "occupationTitle": null,
+    "occupationAmbiguous": true,
+    "skillLabels": [
+      "AutoCAD",
+      "Clinical Assessment",
+      "Construction Management",
+      "Infection Control",
+      "Patient Care",
+      "Project Planning"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B067",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "high",
+    "occupationTitle": "Registered Nurse",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Clinical Assessment",
+      "First Aid",
+      "Infection Control",
+      "Medical Documentation",
+      "Patient Care",
+      "Patient Monitoring"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B070",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": "low",
+    "occupationTitle": "Customer Service Representative",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Complaint Resolution",
+      "Customer Service"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B078",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": null,
+    "occupationTitle": "Logistics Coordinator",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Freight Forwarding",
+      "Inventory Management",
+      "Microsoft Excel",
+      "Procurement",
+      "Supply Chain Management",
+      "Warehouse Management"
+    ],
+    "integrityFindings": [
+      "repeated-skills",
+      "duplicate-content"
+    ],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B080",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "medium",
+    "occupationTitle": "Customer Service Representative",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "CRM",
+      "Communication",
+      "Complaint Resolution",
+      "Customer Service"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B081",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "high",
+    "occupationTitle": "Software Developer",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Docker",
+      "Git",
+      "JavaScript",
+      "PostgreSQL",
+      "Python",
+      "REST API"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B088",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": null,
+    "occupationTitle": "Logistics Coordinator",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Freight Forwarding",
+      "Inventory Management",
+      "Microsoft Excel",
+      "Procurement",
+      "Supply Chain Management",
+      "Warehouse Management"
+    ],
+    "integrityFindings": [
+      "repeated-skills",
+      "duplicate-content"
+    ],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B091",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": null,
+    "occupationTitle": "Software Developer",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Docker",
+      "Git",
+      "JavaScript",
+      "PostgreSQL",
+      "Python",
+      "REST API"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B092",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "high",
+    "occupationTitle": "Data Analyst",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Data Visualization",
+      "Microsoft Excel",
+      "Power BI",
+      "Python",
+      "SQL",
+      "Tableau"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B094",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": null,
+    "occupationTitle": "Human Resources Officer",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Employee Relations",
+      "HRIS",
+      "Onboarding",
+      "Payroll",
+      "Performance Management",
+      "Recruitment"
+    ],
+    "integrityFindings": [
+      "repeated-skills",
+      "duplicate-content"
+    ],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B095",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": "low",
+    "occupationTitle": "Marketing Specialist",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Digital Marketing",
+      "SEO"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B098",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": "low",
+    "occupationTitle": "Logistics Coordinator",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Inventory Management",
+      "Supply Chain Management"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B099",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": null,
+    "occupationTitle": "Teacher",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Classroom Management",
+      "Communication",
+      "Curriculum Development",
+      "Educational Technology",
+      "Lesson Planning",
+      "Student Assessment"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B105",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": null,
+    "occupationTitle": "Marketing Specialist",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "CRM",
+      "Content Marketing",
+      "Digital Marketing",
+      "Google Analytics",
+      "Market Research",
+      "SEO"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B109",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": "low",
+    "occupationTitle": "Teacher",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Classroom Management",
+      "Lesson Planning"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B110",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": null,
+    "occupationTitle": "Customer Service Representative",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "CRM",
+      "Communication",
+      "Complaint Resolution",
+      "Customer Relationship Management",
+      "Customer Service",
+      "Problem Solving"
+    ],
+    "integrityFindings": [
+      "repeated-skills",
+      "duplicate-content"
+    ],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B111",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": null,
+    "occupationTitle": "Software Developer",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Docker",
+      "Git",
+      "JavaScript",
+      "PostgreSQL",
+      "Python",
+      "REST API"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B117",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "high",
+    "occupationTitle": "Registered Nurse",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Clinical Assessment",
+      "First Aid",
+      "Infection Control",
+      "Medical Documentation",
+      "Patient Care",
+      "Patient Monitoring"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B120",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "medium",
+    "occupationTitle": "Customer Service Representative",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "CRM",
+      "Communication",
+      "Complaint Resolution",
+      "Customer Service"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B121",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "medium",
+    "occupationTitle": "Software Developer",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Git",
+      "JavaScript",
+      "Python",
+      "REST API"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B124",
+    "split": "evaluation",
+    "readable": false,
+    "structure": "uncertain",
+    "qualityBand": null,
+    "occupationTitle": null,
+    "occupationAmbiguous": false,
+    "skillLabels": [],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B125",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": "low",
+    "occupationTitle": "Marketing Specialist",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Digital Marketing",
+      "SEO"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B127",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "medium",
+    "occupationTitle": "Registered Nurse",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Clinical Assessment",
+      "First Aid",
+      "Infection Control",
+      "Patient Care"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B137",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "high",
+    "occupationTitle": "Registered Nurse",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Clinical Assessment",
+      "First Aid",
+      "Infection Control",
+      "Medical Documentation",
+      "Patient Care",
+      "Patient Monitoring"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B144",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": "low",
+    "occupationTitle": "Human Resources Officer",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Onboarding",
+      "Recruitment"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B148",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "medium",
+    "occupationTitle": "Logistics Coordinator",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Inventory Management",
+      "Procurement",
+      "Supply Chain Management",
+      "Warehouse Management"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B150",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": "low",
+    "occupationTitle": "Customer Service Representative",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Complaint Resolution",
+      "Customer Service"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B153",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "high",
+    "occupationTitle": "Accountant",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Accounts Payable",
+      "Auditing",
+      "Bookkeeping",
+      "Budgeting",
+      "Financial Reporting",
+      "Microsoft Excel"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B155",
+    "split": "evaluation",
+    "readable": false,
+    "structure": "uncertain",
+    "qualityBand": null,
+    "occupationTitle": null,
+    "occupationAmbiguous": false,
+    "skillLabels": [],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B158",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": null,
+    "occupationTitle": "Logistics Coordinator",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Freight Forwarding",
+      "Inventory Management",
+      "Microsoft Excel",
+      "Procurement",
+      "Supply Chain Management",
+      "Warehouse Management"
+    ],
+    "integrityFindings": [
+      "repeated-skills",
+      "duplicate-content"
+    ],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B160",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "medium",
+    "occupationTitle": "Customer Service Representative",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "CRM",
+      "Communication",
+      "Complaint Resolution",
+      "Customer Service"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B166",
+    "split": "evaluation",
+    "readable": false,
+    "structure": "uncertain",
+    "qualityBand": null,
+    "occupationTitle": null,
+    "occupationAmbiguous": false,
+    "skillLabels": [],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B170",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": null,
+    "occupationTitle": "Customer Service Representative",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "CRM",
+      "Communication",
+      "Complaint Resolution",
+      "Customer Relationship Management",
+      "Customer Service",
+      "Problem Solving"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B173",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "high",
+    "occupationTitle": "Accountant",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Accounts Payable",
+      "Auditing",
+      "Bookkeeping",
+      "Budgeting",
+      "Financial Reporting",
+      "Microsoft Excel"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B179",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": "low",
+    "occupationTitle": "Teacher",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Classroom Management",
+      "Lesson Planning"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B184",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": null,
+    "occupationTitle": "Human Resources Officer",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Employee Relations",
+      "HRIS",
+      "Onboarding",
+      "Payroll",
+      "Performance Management",
+      "Recruitment"
+    ],
+    "integrityFindings": [
+      "repeated-skills",
+      "duplicate-content"
+    ],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B189",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "pass",
+    "qualityBand": "medium",
+    "occupationTitle": "Teacher",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "Classroom Management",
+      "Curriculum Development",
+      "Lesson Planning",
+      "Student Assessment"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B196",
+    "split": "evaluation",
+    "readable": true,
+    "structure": "fail",
+    "qualityBand": null,
+    "occupationTitle": "Civil Engineer",
+    "occupationAmbiguous": false,
+    "skillLabels": [
+      "AutoCAD",
+      "Construction Management",
+      "Project Planning",
+      "Quality Control",
+      "Risk Assessment",
+      "Site Inspection"
+    ],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  },
+  {
+    "id": "B198",
+    "split": "evaluation",
+    "readable": false,
+    "structure": "uncertain",
+    "qualityBand": null,
+    "occupationTitle": null,
+    "occupationAmbiguous": false,
+    "skillLabels": [],
+    "integrityFindings": [],
+    "labelStatus": "requires-review"
+  }
+]
