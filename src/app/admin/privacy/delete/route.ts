@@ -1,34 +1,111 @@
 import { NextResponse } from "next/server";
-import { guardAdminApi } from "@/lib/admin-auth";
+
+import {
+  guardAdminApi,
+  adminResponseHeaders,
+} from "@/lib/admin-auth";
+
 import { db } from "@/lib/db";
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const EMAIL_RE =
+  /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export async function POST(req: Request) {
   const blocked = guardAdminApi(req);
-  if (blocked) return blocked;
 
-  const body = (await req.json().catch(() => null)) as { email?: unknown } | null;
-  const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-  if (email.length > 254 || !EMAIL_RE.test(email)) {
-    return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
+  if (blocked) {
+    return blocked;
   }
 
-  const sql = db();
+  const body = (
+    await req.json().catch(() => null)
+  ) as { email?: unknown } | null;
 
-  // The email record. Their saved reports go with it.
-  const leads = await sql`delete from leads where email = ${email}`;
+  const email =
+    typeof body?.email === "string"
+      ? body.email.trim().toLowerCase()
+      : "";
 
-  // Orders: erase name, email, files and details. Keep amount, dates and payment ID.
-  const orders = await sql`
-    update orders set
-      name = 'Deleted',
-      email = 'deleted-' || id::text || '@deleted.invalid',
-      details = null,
-      resume_name = null, resume_type = null, resume_data = null,
-      delivery_name = null, delivery_type = null, delivery_data = null,
-      delivery_note = null, delivery_token = null
-    where email = ${email}`;
+  if (
+    email.length > 254 ||
+    !EMAIL_RE.test(email)
+  ) {
+    return NextResponse.json(
+      {
+        error: "Enter a valid email address.",
+      },
+      {
+        status: 400,
+        headers: adminResponseHeaders(),
+      }
+    );
+  }
 
-  return NextResponse.json({ ok: true, leads: leads.count, orders: orders.count });
+  try {
+    const sql = db();
+
+    const result = await sql.begin(
+      async (transaction) => {
+        const leads = await transaction`
+          delete from leads
+          where email = ${email}
+        `;
+
+        const orders = await transaction`
+          update orders
+          set
+            name = 'Deleted',
+
+            email =
+              'deleted-' ||
+              id::text ||
+              '@deleted.invalid',
+
+            details = null,
+
+            resume_name = null,
+            resume_type = null,
+            resume_data = null,
+
+            delivery_name = null,
+            delivery_type = null,
+            delivery_data = null,
+            delivery_token = null
+
+          where email = ${email}
+        `;
+
+        return {
+          leads: leads.count,
+          orders: orders.count,
+        };
+      }
+    );
+
+    return NextResponse.json(
+      {
+        ok: true,
+        leads: result.leads,
+        orders: result.orders,
+      },
+      {
+        headers: adminResponseHeaders(),
+      }
+    );
+  } catch {
+    console.error(
+      "Admin privacy deletion failed."
+    );
+
+    return NextResponse.json(
+      {
+        error:
+          "Unable to complete deletion. Please try again.",
+      },
+      {
+        status: 500,
+        headers: adminResponseHeaders(),
+      }
+    );
+  }
 }
