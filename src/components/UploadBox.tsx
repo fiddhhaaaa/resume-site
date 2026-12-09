@@ -7,7 +7,10 @@ import ResultsView from "./ResultsView";
 import EmailGate from "./EmailGate";
 
 const MAX_BYTES = 4 * 1024 * 1024;
-const ALLOWED = [".pdf", ".docx"];
+const ALLOWED = [".pdf"];
+
+const PDF_REQUIRED_MESSAGE =
+  "Please upload a text-based PDF. If your resume is a Word document, save it as a PDF before uploading.";
 
 const STEPS = [
   "Upload resume",
@@ -124,9 +127,10 @@ function SelectionCard<T extends string>({
       type="button"
       aria-pressed={selected}
       onClick={() => onChange(value)}
-      className={`career-option ${
-        selected ? "is-selected" : ""
-      }`}
+      className={
+        "career-option " +
+        (selected ? "is-selected" : "")
+      }
     >
       <span className="career-icon">
         {icon}
@@ -143,11 +147,12 @@ function SelectionCard<T extends string>({
       </span>
 
       <span
-        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-all ${
-          selected
+        className={
+          "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition-all " +
+          (selected
             ? "border-primary bg-primary text-white"
-            : "border-zinc-200 bg-white"
-        }`}
+            : "border-zinc-200 bg-white")
+        }
       >
         {selected && (
           <Icon name="check" className="h-4 w-4" />
@@ -171,7 +176,6 @@ export default function UploadBox() {
 
   const [applyingTo, setApplyingTo] =
     useState<Market | null>(null);
-
 
   const [loading, setLoading] = useState(false);
 
@@ -245,13 +249,15 @@ export default function UploadBox() {
 
     if (!okType) {
       setFile(null);
-      setError("Please upload a PDF or Word (.docx) file.");
+      setError(PDF_REQUIRED_MESSAGE);
       return;
     }
 
     if (selectedFile.size === 0) {
       setFile(null);
-      setError("This file is empty. Please choose another resume.");
+      setError(
+        "This file is empty. Please choose another resume."
+      );
       return;
     }
 
@@ -269,10 +275,13 @@ export default function UploadBox() {
 
   function formatFileSize(bytes: number) {
     if (bytes >= 1024 * 1024) {
-      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+      return (
+        (bytes / (1024 * 1024)).toFixed(2) +
+        " MB"
+      );
     }
 
-    return `${(bytes / 1024).toFixed(1)} KB`;
+    return (bytes / 1024).toFixed(1) + " KB";
   }
 
   async function handleCheck() {
@@ -314,7 +323,13 @@ export default function UploadBox() {
 
       setLockedIssueCount(
         typeof data.lockedIssueCount === "number"
-          ? Math.min(2, Math.max(0, Math.floor(data.lockedIssueCount)))
+          ? Math.min(
+              2,
+              Math.max(
+                0,
+                Math.floor(data.lockedIssueCount)
+              )
+            )
           : 0
       );
 
@@ -334,9 +349,10 @@ export default function UploadBox() {
     <div
       id="check"
       ref={wizardRef}
-      className={`mx-auto w-full min-w-0 scroll-mt-28 ${
-        result ? "max-w-6xl" : "max-w-3xl"
-      }`}
+      className={
+        "mx-auto w-full min-w-0 scroll-mt-28 " +
+        (result ? "max-w-6xl" : "max-w-3xl")
+      }
     >
       {!result && (
         <div className="premium-card mx-auto w-full max-w-3xl overflow-hidden">
@@ -371,25 +387,27 @@ export default function UploadBox() {
             {/* PROGRESS BAR */}
             <div
               className="mt-7 grid grid-cols-3 gap-2"
-              aria-label={`Step ${step} of 3`}
+              aria-label={"Step " + step + " of 3"}
             >
               {STEPS.map((label, index) => (
                 <div key={label}>
 
                   <div
-                    className={`h-1.5 rounded-full transition-all duration-500 ${
-                      index + 1 <= step
+                    className={
+                      "h-1.5 rounded-full transition-all duration-500 " +
+                      (index + 1 <= step
                         ? "bg-primary"
-                        : "bg-purple-100"
-                    }`}
+                        : "bg-purple-100")
+                    }
                   />
 
                   <p
-                    className={`mt-3 text-[10px] font-medium sm:text-xs ${
-                      index + 1 === step
+                    className={
+                      "mt-3 text-[10px] font-medium sm:text-xs " +
+                      (index + 1 === step
                         ? "text-primary"
-                        : "text-zinc-400"
-                    }`}
+                        : "text-zinc-400")
+                    }
                   >
                     {label}
                   </p>
@@ -410,14 +428,15 @@ export default function UploadBox() {
                 </h3>
 
                 <p className="mt-3 text-sm leading-relaxed text-zinc-500">
-                  Upload your latest resume to begin your
+                  Upload your latest resume as a
+                  text-based PDF to begin your
                   personalized ATS analysis.
                 </p>
 
                 <input
                   ref={inputRef}
                   type="file"
-                  accept=".pdf,.docx"
+                  accept=".pdf,application/pdf"
                   className="hidden"
                   onChange={(event) => {
                     pick(event.target.files?.[0]);
@@ -437,9 +456,10 @@ export default function UploadBox() {
                       setDragging(false);
                       pick(event.dataTransfer.files[0]);
                     }}
-                    className={`upload-zone mt-7 ${
-                      dragging ? "is-dragging" : ""
-                    }`}
+                    className={
+                      "upload-zone mt-7 " +
+                      (dragging ? "is-dragging" : "")
+                    }
                   >
                     <div className="upload-icon">
                       <Icon
@@ -468,7 +488,7 @@ export default function UploadBox() {
                     </button>
 
                     <p className="mt-4 text-xs text-zinc-400">
-                      PDF or DOCX · Maximum 4 MB
+                      Text-based PDF only &middot; Maximum 4 MB
                     </p>
                   </div>
                 ) : (
@@ -493,7 +513,7 @@ export default function UploadBox() {
 
                         <p className="mt-1 text-xs text-zinc-500">
                           {formatFileSize(file.size)}
-                          {" · "}
+                          {" - "}
                           {file.name
                             .split(".")
                             .pop()
@@ -505,7 +525,7 @@ export default function UploadBox() {
                             name="check"
                             className="h-4 w-4"
                           />
-                          Ready for analysis
+                          File selected
                         </div>
                       </div>
 
@@ -528,6 +548,28 @@ export default function UploadBox() {
                     >
                       Replace file
                     </button>
+                  </div>
+                )}
+
+                {!file && (
+                  <div className="mt-4 rounded-xl border border-purple-100 bg-purple-50 p-4">
+
+                    <p className="text-sm font-semibold text-zinc-900">
+                      Have a Word resume?
+                    </p>
+
+                    <p className="mt-1 text-xs leading-relaxed text-zinc-600 sm:text-sm">
+                      Open your resume in Microsoft Word,
+                      choose File, then Save As or Export,
+                      and select PDF.
+                      Upload the exported PDF here.
+                    </p>
+
+                    <p className="mt-2 text-xs leading-relaxed text-zinc-500">
+                      Make sure the text can be selected
+                      and copied. Scanned or image-only
+                      PDFs cannot be reliably analyzed.
+                    </p>
                   </div>
                 )}
 
@@ -585,7 +627,7 @@ export default function UploadBox() {
                       value="fresher"
                       selected={level === "fresher"}
                       title="Starting my career"
-                      description="Fresher, graduate or 0–1 year of experience"
+                      description="Fresher, graduate or 0-1 year of experience"
                       icon={
                         <Icon
                           name="graduate"
@@ -683,7 +725,8 @@ export default function UploadBox() {
                 </h3>
 
                 <p className="mt-3 text-sm leading-relaxed text-zinc-500">
-                  Review your career profile and start your personalized resume analysis.
+                  Review your career profile and start
+                  your personalized resume analysis.
                 </p>
 
                 {/* ANALYSIS SUMMARY */}
@@ -879,7 +922,9 @@ export default function UploadBox() {
             lockedIssueCount={lockedIssueCount}
             onReset={reset}
             afterScore={
-              claimId ? <EmailGate claimId={claimId} /> : undefined
+              claimId
+                ? <EmailGate claimId={claimId} />
+                : undefined
             }
           />
         )}

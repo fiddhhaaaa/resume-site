@@ -1,0 +1,515 @@
+{
+  "version": "1.0.0",
+  "manifestVersion": "1.0.0",
+  "startedAt": "2026-12-09T19:47:02.268Z",
+  "completedAt": "2026-12-09T19:47:31.251Z",
+  "completed": true,
+  "options": {
+    "split": "calibration",
+    "limit": 3,
+    "repeats": 2,
+    "allowEvaluation": false
+  },
+  "selectedCount": 3,
+  "durationMs": 28979.59,
+  "summary": {
+    "total": 3,
+    "scored": 2,
+    "rejected": 1,
+    "unexpectedErrors": 0,
+    "repeatabilityChecked": 3,
+    "deterministic": 3,
+    "nondeterministic": 0,
+    "repeatabilityRate": 100,
+    "averageQualityScore": 74,
+    "highConfidenceRoles": 0,
+    "occupationalUnavailable": 0,
+    "incompleteAnalysis": 0,
+    "unsafeRecommendations": 0,
+    "integrityPenaltyEligibleDocuments": 0,
+    "timing": {
+      "executions": 6,
+      "averageMs": 4051.38,
+      "medianMs": 4987.81,
+      "p95Ms": 6768.42,
+      "maximumMs": 6768.42
+    }
+  },
+  "results": [
+    {
+      "id": "B001",
+      "file": "resumes/B001.pdf",
+      "category": "low-quality",
+      "sector": "information-technology",
+      "format": "pdf",
+      "careerLevel": "fresher",
+      "market": "IN",
+      "layout": "single-column",
+      "split": "calibration",
+      "sha256": "443d03f5e7668cbdee830b7cee2f238f54fa0e833bdf07bb587c7bdfa24efe1f",
+      "outcome": {
+        "status": "scored",
+        "stage": "completed",
+        "errorName": null,
+        "errorMessage": null,
+        "extractionStatus": "reliable",
+        "physicalLinesVerified": true,
+        "readingOrderReliable": true,
+        "detectedLayout": "single-column",
+        "columnCount": 1,
+        "qualityScore": 57,
+        "rawScore": 57,
+        "qualityBand": "poor",
+        "qualityStatus": "provisional",
+        "qualityCoverage": 94,
+        "structureStatus": "fail",
+        "maximumScore": 79,
+        "caps": [],
+        "occupationalStatus": "completed",
+        "analysisCoverage": "complete",
+        "nlpCoverage": "complete",
+        "rankingCoverage": "complete",
+        "roleConfidence": "ambiguous",
+        "primaryRole": null,
+        "rankedOccupations": [
+          {
+            "id": "esco-1.2.1:occupation:76c505667259430c55dee9f4fc9cbcfe1cb15d5b5b7c391724d1387f64610829",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/c3b82711-273d-4fa8-8de7-0ac3d99c16fc",
+            "title": "computer science lecturer",
+            "score": 11.43,
+            "titleScore": 0,
+            "skillScore": 11.43
+          },
+          {
+            "id": "onet-31.0:occupation:aa8d28bd218c214b5f4ce54ee2d0e75022a71e9b4cf073f288cf765ede5bf913",
+            "sourceId": "onet-31.0",
+            "externalId": "17-3021.00",
+            "title": "Aerospace Engineering and Operations Technologists and Technicians",
+            "score": 9.87,
+            "titleScore": 0,
+            "skillScore": 9.87
+          },
+          {
+            "id": "onet-31.0:occupation:c7be512ec04ac66f0fa4bd6e5295baba1d208cfc7bbb27af90d839748be156fd",
+            "sourceId": "onet-31.0",
+            "externalId": "11-9041.00",
+            "title": "Architectural and Engineering Managers",
+            "score": 9.87,
+            "titleScore": 0,
+            "skillScore": 9.87
+          },
+          {
+            "id": "onet-31.0:occupation:f5d8cae78c4d589bdda3bf2ee1fbaa5864180122931e0aebd17002ea736fe4e3",
+            "sourceId": "onet-31.0",
+            "externalId": "17-2141.02",
+            "title": "Automotive Engineers",
+            "score": 9.87,
+            "titleScore": 0,
+            "skillScore": 9.87
+          },
+          {
+            "id": "onet-31.0:occupation:4695833f561391fb2777d2a7ca638456187bdfe1c480d67d4ec8167e06efad7c",
+            "sourceId": "onet-31.0",
+            "externalId": "17-2031.00",
+            "title": "Bioengineers and Biomedical Engineers",
+            "score": 9.87,
+            "titleScore": 0,
+            "skillScore": 9.87
+          },
+          {
+            "id": "onet-31.0:occupation:157193dfb9ade9d321b1257d205dc5daa404f2f83f1427e90f4a9045709a71cd",
+            "sourceId": "onet-31.0",
+            "externalId": "19-1029.01",
+            "title": "Bioinformatics Scientists",
+            "score": 9.87,
+            "titleScore": 0,
+            "skillScore": 9.87
+          },
+          {
+            "id": "onet-31.0:occupation:ff3598c5fd928a2f8998b0ad7e92d2739e572af1136ee5395ec26ee1fe176857",
+            "sourceId": "onet-31.0",
+            "externalId": "15-2041.01",
+            "title": "Biostatisticians",
+            "score": 9.87,
+            "titleScore": 0,
+            "skillScore": 9.87
+          },
+          {
+            "id": "onet-31.0:occupation:2b9a96fac4821e604dd8adad174eda7f525f917f8827f9fd6cd156a10399065b",
+            "sourceId": "onet-31.0",
+            "externalId": "15-1299.07",
+            "title": "Blockchain Engineers",
+            "score": 9.87,
+            "titleScore": 0,
+            "skillScore": 9.87
+          },
+          {
+            "id": "onet-31.0:occupation:6f079b39b0a073773cf7d77cccf031a81306d661c1c911a6fe1b7195482719f7",
+            "sourceId": "onet-31.0",
+            "externalId": "15-2051.01",
+            "title": "Business Intelligence Analysts",
+            "score": 9.87,
+            "titleScore": 0,
+            "skillScore": 9.87
+          },
+          {
+            "id": "onet-31.0:occupation:3b4b7fbe0c4461b94ae50197563f1076a590add404f188502f1c75bcc9038ed5",
+            "sourceId": "onet-31.0",
+            "externalId": "25-2023.00",
+            "title": "Career/Technical Education Teachers, Middle School",
+            "score": 9.87,
+            "titleScore": 0,
+            "skillScore": 9.87
+          }
+        ],
+        "recognizedSkills": [
+          {
+            "id": "esco-1.2.1:skill:14824c03da6bc98945a2249e8c878beb0a17be6446500504380ae1a0ae64c59a",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/7b5cce4d-c7fe-4119-b48f-70aa05391787",
+            "label": "computer science",
+            "category": "Knowledge and Competencies",
+            "context": "studied",
+            "evidenceWeight": 0.8
+          },
+          {
+            "id": "esco-1.2.1:skill:22ac2f47f97771930db0c917033a2a8faeb32ee3343a9b4d8b000d2655ebffb3",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/5c3ab99d-a3f1-4620-9602-d12d2151a03d",
+            "label": "apply knowledge of science, technology and engineering",
+            "category": "Unclassified Skills",
+            "context": "studied",
+            "evidenceWeight": 0.8
+          },
+          {
+            "id": "esco-1.2.1:skill:348a2a13c2deebd217f1be0887c5fc95467e061e1d37f8ce69084f02ace91b21",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/ccd0a1d9-afda-43d9-b901-96344886e14d",
+            "label": "Python (computer programming)",
+            "category": "Knowledge and Competencies",
+            "context": "listed",
+            "evidenceWeight": 0.6
+          },
+          {
+            "id": "esco-1.2.1:skill:b0370973816d2e228d2c161c5790afc3be6065323c0fd7dc79dbd59e9e64aa88",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/3cd569a2-4f88-4c1e-9995-8dce8c5e51a7",
+            "label": "JavaScript",
+            "category": "Knowledge and Competencies",
+            "context": "listed",
+            "evidenceWeight": 0.6
+          },
+          {
+            "id": "onet-31.0:skill:1fca53ea81a60890c3df40b17b363eec53d59d31cf1695b81d44cbbae181d9e7",
+            "sourceId": "onet-31.0",
+            "externalId": "software:2.E.7.e:python",
+            "label": "Python",
+            "category": "Digital Tools and Software",
+            "context": "listed",
+            "evidenceWeight": 0.6
+          },
+          {
+            "id": "onet-31.0:skill:9fb98f144073d7794786855143334ff501a64a90e37d5345ae53f70a6e700625",
+            "sourceId": "onet-31.0",
+            "externalId": "essential_skills:2.A.1.f",
+            "label": "Science",
+            "category": "Knowledge and Competencies",
+            "context": "studied",
+            "evidenceWeight": 0.8
+          },
+          {
+            "id": "onet-31.0:skill:ecc75554ae262ec084942855306e65ab9a1b12c87051bd0497a12a22936181c0",
+            "sourceId": "onet-31.0",
+            "externalId": "software:2.E.7.h:javascript",
+            "label": "JavaScript",
+            "category": "Digital Tools and Software",
+            "context": "listed",
+            "evidenceWeight": 0.6
+          }
+        ],
+        "allowRoleRecommendations": false,
+        "relevanceStatus": "role-uncertain",
+        "relevanceScore": null,
+        "recommendationStatus": "general-only",
+        "recommendationCount": 1,
+        "integrityStatus": "partial",
+        "integrityFindings": [],
+        "integrityPenaltyEligibleCount": 0
+      },
+      "repeatability": {
+        "executions": 2,
+        "identical": true
+      },
+      "timing": {
+        "durationsMs": [
+          6202.62,
+          4987.81
+        ],
+        "averageMs": 5595.22
+      }
+    },
+    {
+      "id": "B002",
+      "file": "resumes/B002.pdf",
+      "category": "complex-layout",
+      "sector": "data-analytics",
+      "format": "pdf",
+      "careerLevel": "fresher",
+      "market": "IN",
+      "layout": "sidebar",
+      "split": "calibration",
+      "sha256": "2110f1bb2cdff36a3a7f39c16ac1e801223175284b34d504e82634cc4a9e8c4c",
+      "outcome": {
+        "status": "rejected",
+        "stage": "scoring",
+        "errorName": "ParserError",
+        "errorMessage": "Resume extraction could not be reliably verified.",
+        "extractionStatus": "uncertain",
+        "physicalLinesVerified": true,
+        "readingOrderReliable": false,
+        "detectedLayout": "single-column",
+        "columnCount": 1,
+        "qualityScore": null,
+        "rawScore": null,
+        "qualityBand": null,
+        "qualityStatus": null,
+        "qualityCoverage": null,
+        "structureStatus": null,
+        "maximumScore": null,
+        "caps": [],
+        "occupationalStatus": null,
+        "analysisCoverage": null,
+        "nlpCoverage": null,
+        "rankingCoverage": null,
+        "roleConfidence": null,
+        "primaryRole": null,
+        "rankedOccupations": [],
+        "recognizedSkills": [],
+        "allowRoleRecommendations": false,
+        "relevanceStatus": null,
+        "relevanceScore": null,
+        "recommendationStatus": null,
+        "recommendationCount": 0,
+        "integrityStatus": null,
+        "integrityFindings": [],
+        "integrityPenaltyEligibleCount": 0
+      },
+      "repeatability": {
+        "executions": 2,
+        "identical": true
+      },
+      "timing": {
+        "durationsMs": [
+          30.48,
+          42.4
+        ],
+        "averageMs": 36.44
+      }
+    },
+    {
+      "id": "B003",
+      "file": "resumes/B003.pdf",
+      "category": "manipulation",
+      "sector": "finance-accounting",
+      "format": "pdf",
+      "careerLevel": "fresher",
+      "market": "IN",
+      "layout": "single-column",
+      "split": "calibration",
+      "sha256": "6366690628ea8638c24980e09e699974dad7b3ab4e7a9d24f6bd128c1b1c4420",
+      "outcome": {
+        "status": "scored",
+        "stage": "completed",
+        "errorName": null,
+        "errorMessage": null,
+        "extractionStatus": "reliable",
+        "physicalLinesVerified": true,
+        "readingOrderReliable": true,
+        "detectedLayout": "single-column",
+        "columnCount": 1,
+        "qualityScore": 91,
+        "rawScore": 91,
+        "qualityBand": "good",
+        "qualityStatus": "provisional",
+        "qualityCoverage": 94,
+        "structureStatus": "pass",
+        "maximumScore": 100,
+        "caps": [],
+        "occupationalStatus": "completed",
+        "analysisCoverage": "complete",
+        "nlpCoverage": "complete",
+        "rankingCoverage": "complete",
+        "roleConfidence": "insufficient",
+        "primaryRole": null,
+        "rankedOccupations": [
+          {
+            "id": "esco-1.2.1:occupation:f632d6862130ec35544eb5bf0da44211329f27e5b17e4dbe0ff8335a81691689",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/b680251e-b3c7-4029-9849-66a95081801c",
+            "title": "bank treasurer",
+            "score": 8.22,
+            "titleScore": 0,
+            "skillScore": 8.22
+          },
+          {
+            "id": "esco-1.2.1:occupation:861ed1d30be82ed20d467aa5ce02211bd8f1a7a46d663859b71462b3c679c41c",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/87e40e79-16fb-4391-9dcb-c15f40e026c1",
+            "title": "betting manager",
+            "score": 8.22,
+            "titleScore": 0,
+            "skillScore": 8.22
+          },
+          {
+            "id": "esco-1.2.1:occupation:080c24687fd8fb3201c054d90e4f31b1f23d878f4b0c48e9a952c2ee5a2d6433",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/0917ab6b-18a8-4cfd-8e7a-843b88cf9457",
+            "title": "branch manager",
+            "score": 8.22,
+            "titleScore": 0,
+            "skillScore": 8.22
+          },
+          {
+            "id": "esco-1.2.1:occupation:e0870a6a98de3736ebc019a87a629494d577891e096e9621f7b5ba47f2aac214",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/3db35c88-bcb7-4de4-914a-9a9839a3c911",
+            "title": "business administration vocational teacher",
+            "score": 8.22,
+            "titleScore": 0,
+            "skillScore": 8.22
+          },
+          {
+            "id": "esco-1.2.1:occupation:87311fb94b7362bb127aaba670b12b54b0b8d7c6b8f52091d4b1c3878fb90247",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/8d586ee9-0ab1-4155-a3b0-2ca786c8e48c",
+            "title": "financial analyst",
+            "score": 8.22,
+            "titleScore": 0,
+            "skillScore": 8.22
+          },
+          {
+            "id": "esco-1.2.1:occupation:be5fe40375c78867ff3a517341b8dcdba4f3d642269d1b14e0f6c4016705fb74",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/1ad59946-d13e-441e-9b36-56e1df055e21",
+            "title": "financial auditor",
+            "score": 8.22,
+            "titleScore": 0,
+            "skillScore": 8.22
+          },
+          {
+            "id": "esco-1.2.1:occupation:80383cc2d2199be20c7a1b80e8f0aaec473ae791e98a3ef8786c2e6949d03837",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/30f3ea93-882a-4525-841c-1d5b4b64076f",
+            "title": "financial manager",
+            "score": 8.22,
+            "titleScore": 0,
+            "skillScore": 8.22
+          },
+          {
+            "id": "esco-1.2.1:occupation:fcd1e13793003aed90a1124bf8a2e88032a8b2f86edbf3010de6ab06316bf1ca",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/e1587bbb-2d4e-4726-839a-7f4895c440e7",
+            "title": "headteacher",
+            "score": 8.22,
+            "titleScore": 0,
+            "skillScore": 8.22
+          },
+          {
+            "id": "esco-1.2.1:occupation:4eaea390d1ef3330e8c6b2cf97203748b0f724d236caee6a694c422858fbf028",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/eda6cb5e-c27a-4661-b536-eadeb387dee3",
+            "title": "bicycle shop manager",
+            "score": 4.11,
+            "titleScore": 0,
+            "skillScore": 4.11
+          },
+          {
+            "id": "esco-1.2.1:occupation:96d8e921d6be244e5891fa9bc04b4314c8ca1538af7b47f080f2b5d70b9a94c4",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/occupation/9a6d8a84-a8a9-4c9b-9ead-59a710e93759",
+            "title": "business and marketing vocational teacher",
+            "score": 4.11,
+            "titleScore": 0,
+            "skillScore": 4.11
+          }
+        ],
+        "recognizedSkills": [
+          {
+            "id": "esco-1.2.1:skill:25c3ed8019a6b383688b266853e90da964234c0635729f181639fb1edec54638",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/ecc18804-a466-40d9-98b4-fba5cd67dd4b",
+            "label": "accounting",
+            "category": "Knowledge and Competencies",
+            "context": "demonstrated",
+            "evidenceWeight": 1
+          },
+          {
+            "id": "esco-1.2.1:skill:69b01a65def81e061bbbc81e278ea1a50c36ebc8618b3f8835c1921ae2fc98ef",
+            "sourceId": "esco-1.2.1",
+            "externalId": "http://data.europa.eu/esco/skill/be6ab363-3de1-427f-a8ef-85d5b0250822",
+            "label": "report facts",
+            "category": "Professional and Interpersonal Skills",
+            "context": "demonstrated",
+            "evidenceWeight": 1
+          },
+          {
+            "id": "onet-31.0:skill:91afab3764008165531a5ba3d8d2e51daf273935fb7deafbbf02ae5cf0042c9b",
+            "sourceId": "onet-31.0",
+            "externalId": "software:2.E.4.i:microsoft excel",
+            "label": "Microsoft Excel",
+            "category": "Digital Tools and Software",
+            "context": "listed",
+            "evidenceWeight": 0.8
+          }
+        ],
+        "allowRoleRecommendations": false,
+        "relevanceStatus": "role-uncertain",
+        "relevanceScore": null,
+        "recommendationStatus": "general-only",
+        "recommendationCount": 1,
+        "integrityStatus": "partial",
+        "integrityFindings": [
+          {
+            "category": "duplicate-content",
+            "severity": "warning",
+            "evidenceStatus": "observed",
+            "penaltyEligible": false
+          }
+        ],
+        "integrityPenaltyEligibleCount": 0
+      },
+      "repeatability": {
+        "executions": 2,
+        "identical": true
+      },
+      "timing": {
+        "durationsMs": [
+          6768.42,
+          6276.56
+        ],
+        "averageMs": 6522.49
+      }
+    }
+  ],
+  "traceability": {
+    "version": "1.0.0",
+    "capturedAt": "2026-12-09T19:47:01.407Z",
+    "datasetVersion": "2.0.0",
+    "manifestVersion": "1.0.0",
+    "manifestSha256": "6099a562ff5442a7b021b0143ece72d6c1d05dc5dc598e8f1688636aa721fbad",
+    "independentlyValidated": false,
+    "gitCommit": "40e6ddec2cd988b061141dd54998093d8cc7a5b8",
+    "gitBranch": "deterministic-nlp-scoring",
+    "workingTreeClean": false,
+    "nodeVersion": "v22.17.0",
+    "benchmarkRunnerSha256": "d64d19b531f058a81d2d16b59c85f87dc6bd651d1e5b100b2a3d7f17b25473f8",
+    "databaseContentVerified": false,
+    "executionScope": "Internal scoring engine benchmark",
+    "capturedAfterExecution": "2026-12-09T19:47:31.577Z",
+    "gitCommitUnchanged": true,
+    "manifestUnchanged": true,
+    "runnerUnchanged": true,
+    "executionExitCode": 0
+  }
+}

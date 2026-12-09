@@ -25,6 +25,8 @@ const OFFLINE_SUITES = new Set([
   "test-cache-payload-schema.ts",
   "test-cache-relevance-text.ts",
 
+  "test-fresher-confidence.ts",
+
   "test-manipulation-foundation.ts",
   "test-manipulation-integrity.ts",
   "test-manipulation-repetition.ts",
@@ -56,6 +58,7 @@ const OFFLINE_SUITES = new Set([
   "test-report-email.ts",
   "test-report-presentation.ts",
 
+  "test-role-candidates.ts",
   "test-role-confidence.ts",
   "test-role-foundation.ts",
   "test-role-ranking.ts",
@@ -93,7 +96,10 @@ function readCount(output, label) {
 }
 
 function getTestCounts(output) {
-  const total = readCount(output, "Total tests") ?? readCount(output, "Total");
+  const total =
+    readCount(output, "Total tests") ??
+    readCount(output, "Total");
+
   const passed = readCount(output, "Passed");
   const failed = readCount(output, "Failed");
 

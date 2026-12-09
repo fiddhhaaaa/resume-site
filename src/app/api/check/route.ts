@@ -23,6 +23,9 @@ import { allow } from "@/lib/rate-limit";
 
 const MAX_BYTES = PARSER_LIMITS.maxFileBytes;
 
+const PDF_REQUIRED_MESSAGE =
+  "The free ATS checker supports text-based PDF files only. If your resume is a Word document, save it as a PDF before uploading.";
+
 function parserErrorResponse(error: ParserError) {
   let status = 422;
   let message: string;
@@ -40,13 +43,13 @@ function parserErrorResponse(error: ParserError) {
 
     case "UNSUPPORTED_FILE":
       status = 400;
-      message = "Please upload a valid PDF or DOCX file.";
+      message = PDF_REQUIRED_MESSAGE;
       break;
 
     case "FILE_TYPE_MISMATCH":
       status = 400;
       message =
-        "The file extension does not match the actual document type. Please export the document again.";
+        "The file extension does not match the actual document type. Please export your resume as a valid PDF.";
       break;
 
     case "INVALID_PDF":
@@ -55,8 +58,7 @@ function parserErrorResponse(error: ParserError) {
       break;
 
     case "INVALID_DOCX":
-      message =
-        "This Word document appears to be invalid or corrupted. Please save it again as a DOCX file.";
+      message = PDF_REQUIRED_MESSAGE;
       break;
 
     case "ENCRYPTED_FILE":
@@ -205,10 +207,11 @@ export async function POST(req: Request) {
     );
   }
 
-  if (!/\.(pdf|docx)$/i.test(file.name)) {
+  if (!/\.pdf$/i.test(file.name)) {
     return NextResponse.json(
       {
-        error: "Please upload a PDF or DOCX file.",
+        error: PDF_REQUIRED_MESSAGE,
+        code: "UNSUPPORTED_FILE",
       },
       {
         status: 400,
@@ -262,6 +265,13 @@ export async function POST(req: Request) {
       buffer,
       file.name
     );
+
+    if (parsed.kind !== "pdf") {
+      throw new ParserError(
+        "FILE_TYPE_MISMATCH",
+        PDF_REQUIRED_MESSAGE
+      );
+    }
 
     if (
       parsed.reliability.status === "unreadable"
