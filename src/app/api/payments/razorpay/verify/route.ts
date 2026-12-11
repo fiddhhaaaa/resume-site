@@ -2,13 +2,16 @@ import { NextResponse } from "next/server";
 import { allow } from "@/lib/rate-limit";
 
 import {
+  isRazorpaySandboxEnabled,
+  getRazorpayConfig,
+} from "@/lib/payments/razorpay";
+
+import {
   isRazorpayOrderId,
   isRazorpayPaymentId,
   verifyCheckoutSignature,
   confirmRazorpayPayment,
 } from "@/lib/payments/razorpay-verification";
-
-export const runtime = "nodejs";
 
 function reply(
   body: Record<string, unknown>,
@@ -24,15 +27,17 @@ function reply(
 
 export async function POST(req: Request) {
   try {
-    if (
-      process.env.NODE_ENV === "production" ||
-      process.env.PAYMENT_PROVIDER !== "razorpay"
-    ) {
+    if (!isRazorpaySandboxEnabled()) {
       return reply(
-        { error: "Payment verification unavailable." },
+        {
+          error:
+            "Payment verification unavailable.",
+        },
         503
       );
     }
+
+    getRazorpayConfig();
 
     if (
       !(await allow(
@@ -43,7 +48,10 @@ export async function POST(req: Request) {
       ))
     ) {
       return reply(
-        { error: "Too many verification attempts." },
+        {
+          error:
+            "Too many verification attempts.",
+        },
         429
       );
     }
@@ -60,7 +68,20 @@ export async function POST(req: Request) {
     let body: Record<string, unknown>;
 
     try {
-      body = JSON.parse(raw);
+      const parsed = JSON.parse(raw);
+
+      if (
+        !parsed ||
+        typeof parsed !== "object" ||
+        Array.isArray(parsed)
+      ) {
+        return reply(
+          { error: "Invalid request." },
+          400
+        );
+      }
+
+      body = parsed;
     } catch {
       return reply(
         { error: "Invalid request." },
@@ -69,20 +90,23 @@ export async function POST(req: Request) {
     }
 
     const orderId =
-      body?.razorpay_order_id;
+      body.razorpay_order_id;
 
     const paymentId =
-      body?.razorpay_payment_id;
+      body.razorpay_payment_id;
 
     const signature =
-      body?.razorpay_signature;
+      body.razorpay_signature;
 
     if (
       !isRazorpayOrderId(orderId) ||
       !isRazorpayPaymentId(paymentId)
     ) {
       return reply(
-        { error: "Invalid payment details." },
+        {
+          error:
+            "Invalid payment details.",
+        },
         400
       );
     }
@@ -95,7 +119,10 @@ export async function POST(req: Request) {
       )
     ) {
       return reply(
-        { error: "Invalid payment signature." },
+        {
+          error:
+            "Invalid payment signature.",
+        },
         400
       );
     }
@@ -132,7 +159,8 @@ export async function POST(req: Request) {
     return reply(
       {
         verified: false,
-        error: "Payment could not be verified.",
+        error:
+          "Payment could not be verified.",
       },
       400
     );
@@ -146,7 +174,8 @@ export async function POST(req: Request) {
 
     return reply(
       {
-        error: "Payment confirmation is temporarily unavailable.",
+        error:
+          "Payment confirmation is temporarily unavailable.",
       },
       503
     );

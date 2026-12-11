@@ -1,8 +1,10 @@
 import { markOrderPaid } from "@/lib/orders";
 import { db } from "@/lib/db";
+
 import {
   createRazorpayOrder,
   getRazorpayConfig,
+  assertRazorpaySandboxEnabled,
 } from "./razorpay";
 
 export type PaymentProvider = "dev" | "razorpay";
@@ -40,7 +42,10 @@ export function resolvePaymentProvider(
   const mode = process.env.PAYMENT_PROVIDER;
 
   if (mode === "dev") {
-    if (process.env.NODE_ENV === "production") {
+    if (
+      process.env.NODE_ENV === "production" ||
+      process.env.VERCEL_ENV === "production"
+    ) {
       throw new Error(
         "Development payments are disabled in production"
       );
@@ -50,14 +55,11 @@ export function resolvePaymentProvider(
   }
 
   if (mode === "razorpay") {
-    if (process.env.NODE_ENV === "production") {
-      throw new Error(
-        "Razorpay sandbox checkout is disabled in production"
-      );
-    }
+    assertRazorpaySandboxEnabled();
 
     if (country === "IN") {
       getRazorpayConfig();
+
       return "razorpay";
     }
 
@@ -66,7 +68,9 @@ export function resolvePaymentProvider(
     );
   }
 
-  throw new Error("Payment provider is not configured");
+  throw new Error(
+    "Payment provider is not configured"
+  );
 }
 
 export async function createCheckout(
@@ -78,9 +82,8 @@ export async function createCheckout(
     throw new Error("SITE_URL is not set");
   }
 
-  const expectedProvider = resolvePaymentProvider(
-    order.country
-  );
+  const expectedProvider =
+    resolvePaymentProvider(order.country);
 
   if (order.provider !== expectedProvider) {
     throw new Error("Payment provider mismatch");
@@ -94,27 +97,34 @@ export async function createCheckout(
     return razorpayCheckout(order, base);
   }
 
-  throw new Error("Unsupported payment provider");
+  throw new Error(
+    "Unsupported payment provider"
+  );
 }
 
 async function razorpayCheckout(
   order: PaymentOrder,
   base: string
 ): Promise<CheckoutResult> {
+  assertRazorpaySandboxEnabled();
+
   if (
     order.country !== "IN" ||
     order.currency !== "INR"
   ) {
-    throw new Error("Invalid Razorpay market");
+    throw new Error(
+      "Invalid Razorpay market"
+    );
   }
 
   const { keyId } = getRazorpayConfig();
 
-  const razorpayOrder = await createRazorpayOrder({
-    id: order.id,
-    amount: order.amount,
-    currency: order.currency,
-  });
+  const razorpayOrder =
+    await createRazorpayOrder({
+      id: order.id,
+      amount: order.amount,
+      currency: order.currency,
+    });
 
   const sql = db();
 
@@ -154,7 +164,10 @@ async function devCheckout(
   order: PaymentOrder,
   base: string
 ): Promise<CheckoutResult> {
-  if (process.env.NODE_ENV === "production") {
+  if (
+    process.env.NODE_ENV === "production" ||
+    process.env.VERCEL_ENV === "production"
+  ) {
     throw new Error(
       "Development payments are disabled in production"
     );

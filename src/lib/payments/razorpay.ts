@@ -15,17 +15,62 @@ type RazorpayOrderResponse = {
   status: string;
 };
 
-export function getRazorpayConfig() {
-  const keyId = process.env.RAZORPAY_KEY_ID?.trim();
-  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
-
-  if (!keyId || !keySecret) {
-    throw new Error("Razorpay credentials are not configured");
+export function isRazorpaySandboxEnabled(): boolean {
+  if (
+    process.env.PAYMENT_PROVIDER !== "razorpay"
+  ) {
+    return false;
   }
 
-  // Only test credentials are permitted during development.
+  // Never permit sandbox payments on the
+  // public Vercel production deployment.
+  if (
+    process.env.VERCEL_ENV === "production"
+  ) {
+    return false;
+  }
+
+  // Production builds running locally or on
+  // preview deployments require explicit approval.
+  if (
+    process.env.NODE_ENV === "production" &&
+    process.env.RAZORPAY_SANDBOX_ENABLED !== "true"
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+export function assertRazorpaySandboxEnabled(): void {
+  if (!isRazorpaySandboxEnabled()) {
+    throw new Error(
+      "Razorpay sandbox is disabled in this environment"
+    );
+  }
+}
+
+export function getRazorpayConfig() {
+  assertRazorpaySandboxEnabled();
+
+  const keyId =
+    process.env.RAZORPAY_KEY_ID?.trim();
+
+  const keySecret =
+    process.env.RAZORPAY_KEY_SECRET?.trim();
+
+  if (!keyId || !keySecret) {
+    throw new Error(
+      "Razorpay credentials are not configured"
+    );
+  }
+
+  // Only test credentials are permitted
+  // during sandbox development.
   if (!keyId.startsWith("rzp_test_")) {
-    throw new Error("Only Razorpay test keys are permitted");
+    throw new Error(
+      "Only Razorpay test keys are permitted"
+    );
   }
 
   return {
@@ -39,7 +84,8 @@ export async function razorpayRequest<T>(
   method: "GET" | "POST",
   body?: Record<string, unknown>
 ): Promise<T> {
-  const { keyId, keySecret } = getRazorpayConfig();
+  const { keyId, keySecret } =
+    getRazorpayConfig();
 
   const authorization = Buffer.from(
     keyId + ":" + keySecret
@@ -49,13 +95,24 @@ export async function razorpayRequest<T>(
     "https://api.razorpay.com/v1" + path,
     {
       method,
+
       headers: {
-        Authorization: "Basic " + authorization,
-        "Content-Type": "application/json",
-        Accept: "application/json",
+        Authorization:
+          "Basic " + authorization,
+
+        "Content-Type":
+          "application/json",
+
+        Accept:
+          "application/json",
       },
-      body: body ? JSON.stringify(body) : undefined,
+
+      body: body
+        ? JSON.stringify(body)
+        : undefined,
+
       cache: "no-store",
+
       signal: AbortSignal.timeout(15000),
     }
   );
@@ -77,17 +134,23 @@ export async function createRazorpayOrder(
     !Number.isSafeInteger(order.amount) ||
     order.amount <= 0
   ) {
-    throw new Error("Invalid Razorpay order amount");
+    throw new Error(
+      "Invalid Razorpay order amount"
+    );
   }
 
   if (order.currency !== "INR") {
-    throw new Error("Razorpay India requires INR");
+    throw new Error(
+      "Razorpay India requires INR"
+    );
   }
 
   if (
     !/^[0-9a-f-]{36}$/i.test(order.id)
   ) {
-    throw new Error("Invalid internal order ID");
+    throw new Error(
+      "Invalid internal order ID"
+    );
   }
 
   const result =
@@ -110,7 +173,9 @@ export async function createRazorpayOrder(
     result.receipt !== order.id ||
     result.status !== "created"
   ) {
-    throw new Error("Invalid Razorpay order response");
+    throw new Error(
+      "Invalid Razorpay order response"
+    );
   }
 
   return result;

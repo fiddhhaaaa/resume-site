@@ -78,8 +78,8 @@ async function AdminDashboard() {
           </h1>
 
           <p className="mt-2 text-sm text-zinc-500">
-            Resume intelligence, analytics
-            and system administration.
+            Resume intelligence, customer orders,
+            analytics and system administration.
           </p>
 
         </div>
@@ -104,6 +104,13 @@ async function AdminDashboard() {
           className="btn-secondary inline-flex"
         >
           Overview
+        </a>
+
+        <a
+          href="/admin/orders"
+          className="btn-secondary inline-flex"
+        >
+          Order management
         </a>
 
         <a
@@ -145,7 +152,28 @@ async function AdminDashboard() {
           Administration tools
         </h2>
 
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+
+          <article className="premium-card p-6">
+
+            <h3 className="text-lg font-bold text-zinc-900">
+              Order management
+            </h3>
+
+            <p className="mt-2 text-sm leading-relaxed text-zinc-500">
+              Monitor customer payments,
+              resume submissions, order
+              progress and completed deliveries.
+            </p>
+
+            <a
+              href="/admin/orders"
+              className="btn-secondary mt-5 inline-flex"
+            >
+              Open order management
+            </a>
+
+          </article>
 
           <article className="premium-card p-6">
 

@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
 
 import {
+  isRazorpaySandboxEnabled,
+  getRazorpayConfig,
+} from "@/lib/payments/razorpay";
+
+import {
   verifyWebhookSignature,
   isRazorpayOrderId,
   isRazorpayPaymentId,
   confirmRazorpayPayment,
 } from "@/lib/payments/razorpay-verification";
-
-
 
 function reply(
   body: Record<string, unknown>,
@@ -35,19 +38,31 @@ type RazorpayEvent = {
 
 export async function POST(req: Request) {
   try {
-    if (
-      process.env.NODE_ENV === "production" ||
-      process.env.PAYMENT_PROVIDER !== "razorpay"
-    ) {
+    if (!isRazorpaySandboxEnabled()) {
       return reply(
-        { error: "Webhook unavailable." },
+        {
+          error:
+            "Webhook unavailable.",
+        },
         503
       );
     }
 
+    getRazorpayConfig();
+
     const signature = req.headers.get(
       "x-razorpay-signature"
     );
+
+    if (!signature) {
+      return reply(
+        {
+          error:
+            "Missing webhook signature.",
+        },
+        400
+      );
+    }
 
     const rawBody = await req.text();
 
@@ -56,7 +71,10 @@ export async function POST(req: Request) {
       256 * 1024
     ) {
       return reply(
-        { error: "Payload too large." },
+        {
+          error:
+            "Payload too large.",
+        },
         413
       );
     }
@@ -69,7 +87,10 @@ export async function POST(req: Request) {
       )
     ) {
       return reply(
-        { error: "Invalid webhook signature." },
+        {
+          error:
+            "Invalid webhook signature.",
+        },
         400
       );
     }
@@ -77,16 +98,36 @@ export async function POST(req: Request) {
     let event: RazorpayEvent;
 
     try {
-      event = JSON.parse(rawBody);
+      const parsed = JSON.parse(rawBody);
+
+      if (
+        !parsed ||
+        typeof parsed !== "object" ||
+        Array.isArray(parsed) ||
+        typeof parsed.event !== "string"
+      ) {
+        return reply(
+          {
+            error:
+              "Invalid webhook payload.",
+          },
+          400
+        );
+      }
+
+      event = parsed;
     } catch {
       return reply(
-        { error: "Invalid webhook payload." },
+        {
+          error:
+            "Invalid webhook payload.",
+        },
         400
       );
     }
 
     if (
-      event?.event !== "payment.captured"
+      event.event !== "payment.captured"
     ) {
       return reply(
         {
@@ -108,7 +149,10 @@ export async function POST(req: Request) {
       !isRazorpayOrderId(orderId)
     ) {
       return reply(
-        { error: "Invalid payment identifiers." },
+        {
+          error:
+            "Invalid payment identifiers.",
+        },
         400
       );
     }
@@ -146,7 +190,10 @@ export async function POST(req: Request) {
 
     if (result === "pending") {
       return reply(
-        { error: "Capture confirmation pending." },
+        {
+          error:
+            "Capture confirmation pending.",
+        },
         503
       );
     }
@@ -156,7 +203,10 @@ export async function POST(req: Request) {
     );
 
     return reply(
-      { error: "Payment verification failed." },
+      {
+        error:
+          "Payment verification failed.",
+      },
       400
     );
   } catch (error) {
@@ -168,7 +218,10 @@ export async function POST(req: Request) {
     );
 
     return reply(
-      { error: "Webhook processing unavailable." },
+      {
+        error:
+          "Webhook processing unavailable.",
+      },
       503
     );
   }
