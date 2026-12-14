@@ -1,0 +1,100 @@
+import "server-only";
+
+import { getWhatsAppNumber } from "@/config/whatsapp";
+import type { CountryCode } from "@/config/prices";
+
+type ReportMessageInput = {
+  publicReference: string;
+};
+
+type ServiceMessageInput = {
+  publicReference: string;
+  country: CountryCode;
+};
+
+const PAY_AFTER_PRICES: Record<CountryCode, string> = {
+  IN: "₹700",
+  AE: "AED 30",
+};
+
+function validateReference(
+  reference: string,
+  prefix: "PG-RPT" | "PG-REQ"
+): void {
+  const pattern = new RegExp(
+    `^${prefix}-[A-F0-9]{32}$`
+  );
+
+  if (!pattern.test(reference)) {
+    throw new Error("Invalid public reference");
+  }
+}
+
+// Generate a free WhatsApp click-to-chat link.
+// The customer must manually send the message.
+
+export function createWhatsAppLink(
+  message: string
+): string {
+  const number = getWhatsAppNumber();
+
+  const text = message.trim();
+
+  if (!text || text.length > 2000) {
+    throw new Error("Invalid WhatsApp message");
+  }
+
+  return `https://wa.me/${number}?text=${encodeURIComponent(
+    text
+  )}`;
+}
+
+// Free ATS report request.
+
+export function createReportWhatsAppLink(
+  input: ReportMessageInput
+): string {
+  validateReference(
+    input.publicReference,
+    "PG-RPT"
+  );
+
+  const message = [
+    "Hi Posting Global!",
+    "",
+    "I would like to receive my complete free ATS resume report.",
+    "",
+    `Report ID: ${input.publicReference}`,
+  ].join("\n");
+
+  return createWhatsAppLink(message);
+}
+
+// Pay-after professional resume enquiry.
+
+export function createServiceWhatsAppLink(
+  input: ServiceMessageInput
+): string {
+  validateReference(
+    input.publicReference,
+    "PG-REQ"
+  );
+
+  if (
+    input.country !== "IN" &&
+    input.country !== "AE"
+  ) {
+    throw new Error("Invalid billing country");
+  }
+
+  const message = [
+    "Hi Posting Global!",
+    "",
+    "I am interested in your professional ATS resume writing service with the Pay After option.",
+    "",
+    `Service Price: ${PAY_AFTER_PRICES[input.country]}`,
+    `Request ID: ${input.publicReference}`,
+  ].join("\n");
+
+  return createWhatsAppLink(message);
+}

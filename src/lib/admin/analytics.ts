@@ -1,21 +1,68 @@
+
 import "server-only";
 
 import { db } from "@/lib/db";
 
-import {
-  percentage,
-} from "./metrics";
+import { percentage } from "./metrics";
 
-import type {
-  AdminAnalytics,
-} from "./types";
+import type { AdminAnalytics } from "./types";
+
+// --------------------------------------------------
+// Database result types
+// --------------------------------------------------
 
 type AnalyticsRow = {
+  // ATS report statistics
+
   active: number;
   expired: number;
-  emailed: number;
+  legacy_emailed: number;
+
   last_24_hours: number;
   last_7_days: number;
+
+  // WhatsApp conversion statistics
+
+  whatsapp_requests: number;
+  redirect_attempts: number;
+
+  awaiting_contact: number;
+  confirmed_contacts: number;
+  reports_sent: number;
+
+  awaiting_report_delivery: number;
+  closed_requests: number;
+
+  unique_customers: number;
+  paid_conversions: number;
+
+  billing_india: number;
+  billing_uae: number;
+  billing_unknown: number;
+
+  // Customer statistics
+
+  customers_total: number;
+  customers_with_phone: number;
+  customers_whatsapp_confirmed: number;
+  customers_marketing_consent: number;
+
+  free_ats_customers: number;
+  direct_prepaid_customers: number;
+  direct_pay_after_customers: number;
+  other_customers: number;
+
+  // Recorded payment statistics
+
+  paid_orders: number;
+
+  india_paid_orders: number;
+  india_amount_minor: string;
+
+  uae_paid_orders: number;
+  uae_amount_minor: string;
+
+  // ATS quality statistics
 
   scored: number;
   average_score: number | null;
@@ -33,228 +80,538 @@ type AnalyticsRow = {
   structure_passed: number;
   structure_failed: number;
 
+  // Career profile
+
   fresher: number;
   experienced: number;
+
+  // Target job market
 
   india: number;
   uae: number;
 
+  // Occupational assessment
+
   occupational_completed: number;
   occupational_uncertain: number;
+
+  // Integrity assessment
 
   integrity_complete: number;
   integrity_partial: number;
 };
+
+// --------------------------------------------------
+// Safe monetary conversion
+// --------------------------------------------------
+
+function parseMinorAmount(
+  value: string
+): number {
+  const amount = Number(value);
+
+  if (
+    !Number.isSafeInteger(amount) ||
+    amount < 0
+  ) {
+    throw new Error(
+      "Invalid analytics payment total."
+    );
+  }
+
+  return amount;
+}
+
+// --------------------------------------------------
+// Retrieve admin analytics
+// --------------------------------------------------
 
 export async function getAdminAnalytics():
   Promise<AdminAnalytics> {
   const sql = db();
 
   const rows = await sql<AnalyticsRow[]>`
-    with normalized as (
-      select
+    WITH
+
+    -- Normalize existing ATS report data.
+    --
+    -- Preserve the existing scoring,
+    -- coverage and assessment logic.
+
+    normalized AS (
+      SELECT
+        id,
         created_at,
         expires_at,
         emailed_at,
 
-        expires_at > now() as active,
+        expires_at > now() AS active,
 
-        case
-          when jsonb_typeof(
+        CASE
+          WHEN jsonb_typeof(
             result -> 'total'
           ) = 'number'
-          then
-            case
-              when
+          THEN
+            CASE
+              WHEN
                 (result ->> 'total')::numeric
-                between 0 and 100
-              then
+                BETWEEN 0 AND 100
+              THEN
                 (result ->> 'total')::numeric
-              else null
-            end
-          else null
-        end as score,
+              ELSE NULL
+            END
+          ELSE NULL
+        END AS score,
 
-        case
-          when jsonb_typeof(
+        CASE
+          WHEN jsonb_typeof(
             result #> '{qualityPreview,coverage}'
           ) = 'number'
-          then
-            case
-              when
+          THEN
+            CASE
+              WHEN
                 (
                   result #>>
                   '{qualityPreview,coverage}'
-                )::numeric between 0 and 100
-              then
+                )::numeric BETWEEN 0 AND 100
+              THEN
                 (
                   result #>>
                   '{qualityPreview,coverage}'
                 )::numeric
-              else null
-            end
-          else null
-        end as coverage,
+              ELSE NULL
+            END
+          ELSE NULL
+        END AS coverage,
 
         result #>>
           '{qualityPreview,status}'
-          as quality_status,
+          AS quality_status,
 
         result #>>
           '{qualityPreview,structureStatus}'
-          as structure_status,
+          AS structure_status,
 
         meta ->> 'level'
-          as career_level,
+          AS career_level,
 
         meta ->> 'applyingTo'
-          as market,
+          AS market,
 
         result #>>
           '{occupational,status}'
-          as occupational_status,
+          AS occupational_status,
 
         result #>>
           '{occupational,relevance,status}'
-          as relevance_status,
+          AS relevance_status,
 
         result #>>
           '{integrity,coverage,status}'
-          as integrity_status
+          AS integrity_status
 
-      from public.reports
+      FROM public.reports
+    ),
+
+    -- Recorded paid orders.
+    --
+    -- Exclude pending and unpaid orders.
+    --
+    -- These figures represent recorded
+    -- gross payments, not net revenue
+    -- or confirmed bank settlements.
+
+    paid_orders_data AS (
+      SELECT
+        id,
+        report_id,
+        report_request_id,
+        country,
+        currency,
+        amount
+
+      FROM public.orders
+
+      WHERE paid_at IS NOT NULL
+
+        AND status IN (
+          'paid',
+          'submitted',
+          'in_progress',
+          'delivered'
+        )
+
+        AND amount > 0
+
+        AND (
+          (
+            country = 'IN'
+            AND currency = 'INR'
+          )
+          OR
+          (
+            country = 'AE'
+            AND currency = 'AED'
+          )
+        )
+    ),
+
+    -- WhatsApp report requests.
+    --
+    -- Restrict the funnel to active,
+    -- unexpired ATS reports.
+    --
+    -- Each request is counted once,
+    -- even if multiple paid orders
+    -- are associated with it.
+
+    active_requests AS (
+      SELECT
+        rr.id,
+        rr.report_id,
+        rr.lead_id,
+        rr.billing_country,
+        rr.status,
+        rr.redirect_count,
+        rr.contacted_at,
+        rr.report_sent_at,
+
+        EXISTS (
+          SELECT 1
+
+          FROM paid_orders_data AS po
+
+          WHERE
+            po.report_request_id = rr.id
+
+            OR (
+              po.report_request_id IS NULL
+              AND po.report_id = rr.report_id
+            )
+        ) AS has_paid_order
+
+      FROM public.report_requests AS rr
+
+      INNER JOIN normalized AS r
+        ON r.id = rr.report_id
+
+      WHERE r.active
+    ),
+
+    -- ATS report and assessment metrics.
+
+    report_stats AS (
+      SELECT
+        count(*) FILTER (
+          WHERE active
+        )::int AS active,
+
+        count(*) FILTER (
+          WHERE NOT active
+        )::int AS expired,
+
+        count(*) FILTER (
+          WHERE active
+          AND emailed_at IS NOT NULL
+        )::int AS legacy_emailed,
+
+        count(*) FILTER (
+          WHERE active
+          AND created_at >
+            now() - interval '24 hours'
+        )::int AS last_24_hours,
+
+        count(*) FILTER (
+          WHERE active
+          AND created_at >
+            now() - interval '7 days'
+        )::int AS last_7_days,
+
+        count(score) FILTER (
+          WHERE active
+        )::int AS scored,
+
+        round(
+          avg(score) FILTER (
+            WHERE active
+          ),
+          1
+        )::float8 AS average_score,
+
+        count(*) FILTER (
+          WHERE active
+          AND score >= 80
+        )::int AS strong,
+
+        count(*) FILTER (
+          WHERE active
+          AND score >= 60
+          AND score < 80
+        )::int AS fair,
+
+        count(*) FILTER (
+          WHERE active
+          AND score < 60
+        )::int AS poor,
+
+        round(
+          avg(coverage) FILTER (
+            WHERE active
+          ),
+          1
+        )::float8 AS average_coverage,
+
+        count(*) FILTER (
+          WHERE active
+          AND score IS NOT NULL
+          AND quality_status = 'scored'
+        )::int AS complete,
+
+        count(*) FILTER (
+          WHERE active
+          AND score IS NOT NULL
+          AND quality_status = 'provisional'
+        )::int AS provisional,
+
+        count(*) FILTER (
+          WHERE active
+          AND score IS NOT NULL
+          AND quality_status IS NULL
+        )::int AS legacy,
+
+        count(*) FILTER (
+          WHERE active
+          AND structure_status = 'pass'
+        )::int AS structure_passed,
+
+        count(*) FILTER (
+          WHERE active
+          AND structure_status = 'fail'
+        )::int AS structure_failed,
+
+        count(*) FILTER (
+          WHERE active
+          AND career_level = 'fresher'
+        )::int AS fresher,
+
+        count(*) FILTER (
+          WHERE active
+          AND career_level = 'experienced'
+        )::int AS experienced,
+
+        count(*) FILTER (
+          WHERE active
+          AND market = 'IN'
+        )::int AS india,
+
+        count(*) FILTER (
+          WHERE active
+          AND market = 'AE'
+        )::int AS uae,
+
+        count(*) FILTER (
+          WHERE active
+          AND occupational_status = 'completed'
+        )::int AS occupational_completed,
+
+        count(*) FILTER (
+          WHERE active
+          AND occupational_status = 'completed'
+          AND relevance_status = 'role-uncertain'
+        )::int AS occupational_uncertain,
+
+        count(*) FILTER (
+          WHERE active
+          AND integrity_status = 'complete'
+        )::int AS integrity_complete,
+
+        count(*) FILTER (
+          WHERE active
+          AND integrity_status = 'partial'
+        )::int AS integrity_partial
+
+      FROM normalized
+    ),
+
+    -- WhatsApp conversion funnel.
+    --
+    -- Contact and delivery timestamps
+    -- represent manually recorded
+    -- executive confirmations.
+    --
+    -- They do not represent WhatsApp
+    -- API delivery or read receipts.
+
+    whatsapp_stats AS (
+      SELECT
+        count(*)::int
+          AS whatsapp_requests,
+
+        coalesce(
+          sum(redirect_count),
+          0
+        )::float8 AS redirect_attempts,
+
+        count(*) FILTER (
+          WHERE status = 'requested'
+        )::int AS awaiting_contact,
+
+        count(*) FILTER (
+          WHERE contacted_at IS NOT NULL
+        )::int AS confirmed_contacts,
+
+        count(*) FILTER (
+          WHERE contacted_at IS NOT NULL
+          AND report_sent_at IS NOT NULL
+        )::int AS reports_sent,
+
+        count(*) FILTER (
+          WHERE status = 'contacted'
+          AND contacted_at IS NOT NULL
+          AND report_sent_at IS NULL
+        )::int AS awaiting_report_delivery,
+
+        count(*) FILTER (
+          WHERE status = 'closed'
+        )::int AS closed_requests,
+
+        count(DISTINCT lead_id)::int
+          AS unique_customers,
+
+        count(*) FILTER (
+          WHERE has_paid_order
+        )::int AS paid_conversions,
+
+        count(*) FILTER (
+          WHERE billing_country = 'IN'
+        )::int AS billing_india,
+
+        count(*) FILTER (
+          WHERE billing_country = 'AE'
+        )::int AS billing_uae,
+
+        count(*) FILTER (
+          WHERE billing_country IS NULL
+          OR billing_country NOT IN (
+            'IN',
+            'AE'
+          )
+        )::int AS billing_unknown
+
+      FROM active_requests
+    ),
+
+    -- Customer records.
+    --
+    -- Count each customer record once.
+    --
+    -- Source describes the customer's
+    -- recorded acquisition source,
+    -- not their latest purchase.
+
+    customer_stats AS (
+      SELECT
+        count(*)::int
+          AS customers_total,
+
+        count(*) FILTER (
+          WHERE phone_number IS NOT NULL
+        )::int AS customers_with_phone,
+
+        count(*) FILTER (
+          WHERE phone_number IS NOT NULL
+          AND whatsapp_confirmed_at IS NOT NULL
+        )::int AS customers_whatsapp_confirmed,
+
+        count(*) FILTER (
+          WHERE whatsapp_marketing_consent
+            IS TRUE
+        )::int AS customers_marketing_consent,
+
+        count(*) FILTER (
+          WHERE source = 'free_ats'
+        )::int AS free_ats_customers,
+
+        count(*) FILTER (
+          WHERE source = 'direct_prepaid'
+        )::int AS direct_prepaid_customers,
+
+        count(*) FILTER (
+          WHERE source = 'direct_pay_after'
+        )::int AS direct_pay_after_customers,
+
+        count(*) FILTER (
+          WHERE source IS NULL
+
+          OR source NOT IN (
+            'free_ats',
+            'direct_prepaid',
+            'direct_pay_after'
+          )
+        )::int AS other_customers
+
+      FROM public.leads
+    ),
+
+    -- Payment totals.
+    --
+    -- Keep INR and AED separate.
+    --
+    -- Monetary values remain in minor
+    -- units until frontend formatting.
+
+    payment_stats AS (
+      SELECT
+        count(*)::int
+          AS paid_orders,
+
+        count(*) FILTER (
+          WHERE country = 'IN'
+          AND currency = 'INR'
+        )::int AS india_paid_orders,
+
+        coalesce(
+          sum(amount) FILTER (
+            WHERE country = 'IN'
+            AND currency = 'INR'
+          ),
+          0
+        )::text AS india_amount_minor,
+
+        count(*) FILTER (
+          WHERE country = 'AE'
+          AND currency = 'AED'
+        )::int AS uae_paid_orders,
+
+        coalesce(
+          sum(amount) FILTER (
+            WHERE country = 'AE'
+            AND currency = 'AED'
+          ),
+          0
+        )::text AS uae_amount_minor
+
+      FROM paid_orders_data
     )
 
-    select
-      count(*) filter (
-        where active
-      )::int as active,
+    -- Each statistics CTE returns one row.
+    --
+    -- Combine them without multiplying
+    -- individual customer or order records.
 
-      count(*) filter (
-        where not active
-      )::int as expired,
+    SELECT
+      rs.*,
+      ws.*,
+      cs.*,
+      ps.*
 
-      count(*) filter (
-        where active
-        and emailed_at is not null
-      )::int as emailed,
+    FROM report_stats AS rs
 
-      count(*) filter (
-        where active
-        and created_at >
-          now() - interval '24 hours'
-      )::int as last_24_hours,
+    CROSS JOIN whatsapp_stats AS ws
 
-      count(*) filter (
-        where active
-        and created_at >
-          now() - interval '7 days'
-      )::int as last_7_days,
+    CROSS JOIN customer_stats AS cs
 
-      count(score) filter (
-        where active
-      )::int as scored,
-
-      round(
-        avg(score) filter (
-          where active
-        ),
-        1
-      )::float8 as average_score,
-
-      count(*) filter (
-        where active
-        and score >= 80
-      )::int as strong,
-
-      count(*) filter (
-        where active
-        and score >= 60
-        and score < 80
-      )::int as fair,
-
-      count(*) filter (
-        where active
-        and score < 60
-      )::int as poor,
-
-      round(
-        avg(coverage) filter (
-          where active
-        ),
-        1
-      )::float8 as average_coverage,
-
-      count(*) filter (
-        where active
-        and score is not null
-        and quality_status = 'scored'
-      )::int as complete,
-
-      count(*) filter (
-        where active
-        and score is not null
-        and quality_status = 'provisional'
-      )::int as provisional,
-
-      count(*) filter (
-        where active
-        and score is not null
-        and quality_status is null
-      )::int as legacy,
-
-      count(*) filter (
-        where active
-        and structure_status = 'pass'
-      )::int as structure_passed,
-
-      count(*) filter (
-        where active
-        and structure_status = 'fail'
-      )::int as structure_failed,
-
-      count(*) filter (
-        where active
-        and career_level = 'fresher'
-      )::int as fresher,
-
-      count(*) filter (
-        where active
-        and career_level = 'experienced'
-      )::int as experienced,
-
-      count(*) filter (
-        where active
-        and market = 'IN'
-      )::int as india,
-
-      count(*) filter (
-        where active
-        and market = 'AE'
-      )::int as uae,
-
-      count(*) filter (
-        where active
-        and occupational_status = 'completed'
-      )::int as occupational_completed,
-
-      count(*) filter (
-        where active
-        and occupational_status = 'completed'
-        and relevance_status = 'role-uncertain'
-      )::int as occupational_uncertain,
-
-      count(*) filter (
-        where active
-        and integrity_status = 'complete'
-      )::int as integrity_complete,
-
-      count(*) filter (
-        where active
-        and integrity_status = 'partial'
-      )::int as integrity_partial
-
-    from normalized
+    CROSS JOIN payment_stats AS ps
   `;
 
   const row = rows[0];
@@ -265,26 +622,141 @@ export async function getAdminAnalytics():
     );
   }
 
+  // ------------------------------------------------
+  // Build the analytics response
+  // ------------------------------------------------
+
   return {
     reports: {
       active: row.active,
+
       expired: row.expired,
-      emailed: row.emailed,
 
-      unemailed:
-        row.active - row.emailed,
+      withoutWhatsAppRequest:
+        row.active -
+        row.whatsapp_requests,
 
-      emailConversionRate:
-        percentage(
-          row.emailed,
-          row.active
-        ),
+      legacyEmailed:
+        row.legacy_emailed,
 
       last24Hours:
         row.last_24_hours,
 
       last7Days:
         row.last_7_days,
+    },
+
+    whatsapp: {
+      requests:
+        row.whatsapp_requests,
+
+      redirectAttempts:
+        row.redirect_attempts,
+
+      awaitingContact:
+        row.awaiting_contact,
+
+      confirmedContacts:
+        row.confirmed_contacts,
+
+      reportsSent:
+        row.reports_sent,
+
+      awaitingReportDelivery:
+        row.awaiting_report_delivery,
+
+      closedRequests:
+        row.closed_requests,
+
+      uniqueCustomers:
+        row.unique_customers,
+
+      paidConversions:
+        row.paid_conversions,
+
+      requestRate:
+        percentage(
+          row.whatsapp_requests,
+          row.active
+        ),
+
+      contactRate:
+        percentage(
+          row.confirmed_contacts,
+          row.whatsapp_requests
+        ),
+
+      deliveryRate:
+        percentage(
+          row.reports_sent,
+          row.confirmed_contacts
+        ),
+
+      paidConversionRate:
+        percentage(
+          row.paid_conversions,
+          row.whatsapp_requests
+        ),
+
+      billingIndia:
+        row.billing_india,
+
+      billingUae:
+        row.billing_uae,
+
+      billingUnknown:
+        row.billing_unknown,
+    },
+
+    customers: {
+      total:
+        row.customers_total,
+
+      withWhatsAppNumber:
+        row.customers_with_phone,
+
+      whatsappConfirmed:
+        row.customers_whatsapp_confirmed,
+
+      whatsappMarketingConsent:
+        row.customers_marketing_consent,
+
+      freeAtsCustomers:
+        row.free_ats_customers,
+
+      directPrepaidCustomers:
+        row.direct_prepaid_customers,
+
+      directPayAfterCustomers:
+        row.direct_pay_after_customers,
+
+      otherCustomers:
+        row.other_customers,
+    },
+
+    payments: {
+      paidOrders:
+        row.paid_orders,
+
+      india: {
+        paidOrders:
+          row.india_paid_orders,
+
+        amountMinor:
+          parseMinorAmount(
+            row.india_amount_minor
+          ),
+      },
+
+      uae: {
+        paidOrders:
+          row.uae_paid_orders,
+
+        amountMinor:
+          parseMinorAmount(
+            row.uae_amount_minor
+          ),
+      },
     },
 
     quality: {

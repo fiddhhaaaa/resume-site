@@ -11,11 +11,16 @@ export const RETENTION = {
   // Orders that were never paid.
   unpaidOrderDays: 7,
 
-  // Resume checks nobody requested by email.
+  // Resume checks where the customer has
+  // not requested the complete report.
   unclaimedReportDays: 7,
 
-  // Reports requested by email.
+  // Legacy reports requested by email.
+  // Retained for backward compatibility.
   emailedReportDays: 30,
+
+  // Reports requested through WhatsApp.
+  whatsappReportDays: 30,
 
   // Temporary encrypted scoring calculations.
   //
