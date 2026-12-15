@@ -32,6 +32,7 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 type RequestRow = {
+  association_valid: boolean;
   id: string;
   public_reference: string;
   lead_id: string | null;
@@ -133,7 +134,85 @@ async function getRequest(id: string) {
       sr.updated_at,
       o.status AS order_status,
       o.paid_at,
-      o.whatsapp_delivered_at
+      o.whatsapp_delivered_at,
+
+      (
+        (
+          sr.source IN ('direct', 'manual')
+
+          AND sr.report_id IS NULL
+
+          AND sr.report_request_id IS NULL
+        )
+
+        OR (
+          sr.source = 'free_ats'
+
+          AND EXISTS (
+            SELECT 1
+
+            FROM public.report_requests rr
+
+            INNER JOIN public.reports r
+              ON r.id = rr.report_id
+
+            INNER JOIN public.leads l
+              ON l.id = rr.lead_id
+
+            WHERE rr.id = sr.report_request_id
+
+              AND rr.report_id = sr.report_id
+
+              AND rr.lead_id = sr.lead_id
+
+              AND rr.billing_country = sr.country
+
+              AND rr.status = 'report_sent'
+
+              AND rr.contacted_at IS NOT NULL
+
+              AND rr.report_sent_at IS NOT NULL
+
+              AND rr.converted_at IS NULL
+
+              AND sr.name = trim(l.name)
+
+              AND sr.phone_number = l.phone_number
+
+              AND sr.email IS NOT DISTINCT FROM
+                lower(trim(l.email))
+
+              AND l.whatsapp_confirmed_at IS NOT NULL
+
+              AND l.lead_status <> 'do_not_contact'
+
+              AND lower(coalesce(l.email, ''))
+                NOT LIKE '%@deleted.invalid'
+
+              AND (
+                l.billing_country IS NULL
+                OR l.billing_country = sr.country
+              )
+          )
+
+          AND NOT EXISTS (
+            SELECT 1
+
+            FROM public.orders conflicting
+
+            WHERE (
+              conflicting.report_request_id =
+                sr.report_request_id
+
+              OR conflicting.report_id = sr.report_id
+            )
+
+            AND conflicting.id IS DISTINCT FROM
+              sr.order_id
+          )
+        )
+      ) IS TRUE AS association_valid
+
     FROM public.service_requests sr
     LEFT JOIN public.orders o
       ON o.id = sr.order_id
@@ -254,7 +333,8 @@ async function RequestDetails({
 
   const reportLinked = Boolean(
     request.report_id ||
-    request.report_request_id
+    request.report_request_id ||
+    request.source === "free_ats"
   );
 
   return (
@@ -455,6 +535,20 @@ async function RequestDetails({
         reportLinked={reportLinked}
       />
 
+      {reportLinked &&
+        !request.association_valid &&
+        request.status !== "converted" &&
+        request.status !== "cancelled" && (
+          <p
+            role="alert"
+            className="mt-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"
+          >
+            The linked report or customer association
+            requires administrative review before
+            payment collection.
+          </p>
+        )}
+
       <AdminServicePaymentActions
         key={[
           request.id,
@@ -479,7 +573,8 @@ async function RequestDetails({
         orderStatus={request.order_status}
         paymentConfirmed={paymentConfirmed}
         checkoutAvailable={
-          checkoutAvailable && !reportLinked
+          checkoutAvailable &&
+          request.association_valid
         }
       />
 

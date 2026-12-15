@@ -1,6 +1,10 @@
 import { db } from "@/lib/db";
 
 import {
+  convertPaidReport,
+} from "@/lib/payments/report-conversion";
+
+import {
   buildOrderConfirmationEmail,
 } from "@/lib/email/order-emails";
 
@@ -68,7 +72,45 @@ export async function markOrderPaid({
   // financial records, but their service
   // status must not be reactivated.
 
-  const rows = await sql<PaidOrder[]>`
+  const rows = await sql.begin(async (tx) => {
+
+    await tx`
+      SET LOCAL lock_timeout = '5s'
+    `;
+
+    await tx`
+      SET LOCAL statement_timeout = '15s'
+    `;
+
+    await tx`
+      LOCK TABLE
+        public.reports,
+        public.report_requests,
+        public.leads,
+        public.orders,
+        public.service_requests
+      IN ROW EXCLUSIVE MODE
+    `;
+
+    await tx`
+      SELECT r.id
+      FROM public.reports r
+      INNER JOIN public.orders o
+        ON o.report_id = r.id
+      WHERE o.id = ${orderId}::uuid
+      FOR UPDATE OF r
+    `;
+
+    await tx`
+      SELECT rr.id
+      FROM public.report_requests rr
+      INNER JOIN public.orders o
+        ON o.report_request_id = rr.id
+      WHERE o.id = ${orderId}::uuid
+      FOR UPDATE OF rr
+    `;
+
+    const confirmed = await tx<PaidOrder[]>`
     update public.orders
 
     set
@@ -85,6 +127,10 @@ export async function markOrderPaid({
 
     where id = ${orderId}
 
+      and payment_option = 'prepaid'
+
+      and provider in ('razorpay', 'dev')
+
       and status = 'pending'
 
       and paid_at is null
@@ -100,7 +146,23 @@ export async function markOrderPaid({
       amount,
       phone_number,
       source
-  `;
+    `;
+
+    if (confirmed.length > 1) {
+      throw new Error(
+        "Unexpected prepaid confirmation result."
+      );
+    }
+
+    if (confirmed.length === 1) {
+      await convertPaidReport(
+        tx,
+        confirmed[0].id
+      );
+    }
+
+    return confirmed;
+  });
 
   const order = rows[0];
 
@@ -301,9 +363,57 @@ export async function markStripeOrderPaid({
   // the service workflow.
   // --------------------------------------------------
 
-  const rows = await sql<
-    { id: string }[]
-  >`
+  const rows = await sql.begin(async (tx) => {
+
+    await tx`
+      SET LOCAL lock_timeout = '5s'
+    `;
+
+    await tx`
+      SET LOCAL statement_timeout = '15s'
+    `;
+
+    await tx`
+      LOCK TABLE
+        public.reports,
+        public.report_requests,
+        public.leads,
+        public.orders,
+        public.service_requests
+      IN ROW EXCLUSIVE MODE
+    `;
+
+    await tx`
+      SELECT r.id
+      FROM public.reports r
+      INNER JOIN public.orders o
+        ON o.report_id = r.id
+      WHERE o.id = ${orderId}::uuid
+      FOR UPDATE OF r
+    `;
+
+    await tx`
+      SELECT rr.id
+      FROM public.report_requests rr
+      INNER JOIN public.orders o
+        ON o.report_request_id = rr.id
+      WHERE o.id = ${orderId}::uuid
+      FOR UPDATE OF rr
+    `;
+
+
+    if (
+      process.env.VERCEL_ENV === "production" ||
+      process.env.STRIPE_SANDBOX_ENABLED !== "true"
+    ) {
+      throw new Error(
+        "Stripe sandbox operations are unavailable."
+      );
+    }
+
+    const confirmed = await tx<
+      { id: string }[]
+    >`
     update public.orders
 
     set
@@ -339,7 +449,29 @@ export async function markStripeOrderPaid({
       and provider_ref is null
 
     returning id
-  `;
+    `;
+
+    if (
+      confirmed.length > 1 ||
+      (
+        confirmed.length === 1 &&
+        confirmed[0].id !== orderId
+      )
+    ) {
+      throw new Error(
+        "Unexpected Stripe confirmation result."
+      );
+    }
+
+    if (confirmed.length === 1) {
+      await convertPaidReport(
+        tx,
+        confirmed[0].id
+      );
+    }
+
+    return confirmed;
+  });
 
   // --------------------------------------------------
   // 5. Confirm exactly one order was updated.

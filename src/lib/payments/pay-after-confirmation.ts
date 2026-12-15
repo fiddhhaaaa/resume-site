@@ -4,6 +4,10 @@ import "server-only";
 import { db } from "@/lib/db";
 
 import {
+  convertPaidReport,
+} from "@/lib/payments/report-conversion";
+
+import {
   isRazorpaySandboxEnabled,
 } from "@/lib/payments/razorpay";
 
@@ -152,7 +156,11 @@ export async function markPayAfterOrderPaid(
       `;
 
       await tx`
-        LOCK TABLE public.orders
+        LOCK TABLE
+          public.reports,
+          public.report_requests,
+          public.leads,
+          public.orders
         IN ROW EXCLUSIVE MODE
       `;
 
@@ -164,6 +172,27 @@ export async function markPayAfterOrderPaid(
       assertProviderAvailable(
         input.provider
       );
+
+      // Lock report associations before
+      // locking the linked service request.
+
+      await tx`
+        SELECT r.id
+        FROM public.reports r
+        INNER JOIN public.orders o
+          ON o.report_id = r.id
+        WHERE o.id = ${input.orderId}::uuid
+        FOR UPDATE OF r
+      `;
+
+      await tx`
+        SELECT rr.id
+        FROM public.report_requests rr
+        INNER JOIN public.orders o
+          ON o.report_request_id = rr.id
+        WHERE o.id = ${input.orderId}::uuid
+        FOR UPDATE OF rr
+      `;
 
       // Lock the linked service request.
 
@@ -321,6 +350,36 @@ export async function markPayAfterOrderPaid(
 
               and o.amount = sr.amount
 
+              and o.lead_id is not distinct from
+                sr.lead_id
+
+              and o.report_id is not distinct from
+                sr.report_id
+
+              and o.report_request_id
+                is not distinct from
+                sr.report_request_id
+
+              and o.source = sr.source
+
+              and o.name = trim(sr.name)
+
+              and o.phone_number =
+                sr.phone_number
+
+              and o.email is not distinct from
+                sr.email
+
+              and sr.lead_id is not null
+
+              and sr.contacted_at is not null
+
+              and sr.whatsapp_confirmed_at
+                is not null
+
+              and lower(coalesce(sr.email, ''))
+                not like '%@deleted.invalid'
+
               and o.status = 'paid'
 
               and o.paid_at is not null
@@ -351,6 +410,13 @@ export async function markPayAfterOrderPaid(
       if (converted.length === 0) {
         console.warn(
           "Verified pay-after payment recorded without service conversion. Administrative review may be required."
+        );
+      }
+
+      if (converted.length === 1) {
+        await convertPaidReport(
+          tx,
+          input.orderId
         );
       }
 
