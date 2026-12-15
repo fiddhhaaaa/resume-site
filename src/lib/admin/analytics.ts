@@ -3,6 +3,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { percentage } from "./metrics";
 import type { AdminAnalytics } from "./types";
+import { getServiceAnalytics } from "./service-analytics";
 
 // --------------------------------------------------
 // Database result types
@@ -639,7 +640,11 @@ export async function getAdminAnalytics():
   // Build the analytics response
   // ------------------------------------------------
 
+  const service = await getServiceAnalytics();
+
   return {
+    service,
+
     reports: {
       active: row.active,
 

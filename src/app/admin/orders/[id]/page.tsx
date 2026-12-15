@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { formatMoney } from "@/lib/pricing";
 
 import AdminOrderActions from "@/components/AdminOrderActions";
+import AdminWhatsAppDelivery from "@/components/AdminWhatsAppDelivery";
 
 export const metadata: Metadata = {
   title: "Order details",
@@ -56,6 +57,7 @@ type OrderRow = {
   whatsapp_contacted_at: Date | string | null;
   whatsapp_delivered_at: Date | string | null;
   is_deleted: boolean;
+  whatsapp_delivery_eligible: boolean;
 };
 
 function statusLabel(status: string): string {
@@ -183,6 +185,7 @@ function AdminNavigation() {
     { href: "/admin", label: "Overview" },
     { href: "/admin/orders", label: "Orders" },
     { href: "/admin/reports", label: "Reports" },
+    { href: "/admin/service-requests", label: "Service Requests" },
     { href: "/admin/system", label: "System" },
     { href: "/admin/privacy", label: "Privacy" },
   ];
@@ -761,9 +764,76 @@ async function OrderDetails({
         (
           lower(coalesce(email, ''))
           like '%@deleted.invalid'
-        ) as is_deleted
+        ) as is_deleted,
 
-      from public.orders
+        (
+          status in ('paid', 'in_progress')
+          and paid_at is not null
+          and amount > 0
+          and terms_accepted_at is not null
+
+          and delivered_at is null
+          and whatsapp_delivered_at is null
+          and delivery_data is null
+          and delivery_token is null
+
+          and source in ('direct', 'free_ats', 'manual')
+          and phone_number ~ '^[+][1-9][0-9]{7,14}$'
+
+          and lower(coalesce(email, ''))
+            not like '%@deleted.invalid'
+
+          and (
+            (
+              provider = 'razorpay'
+              and country = 'IN'
+              and currency = 'INR'
+              and provider_order_id ~ '^order_[A-Za-z0-9]{1,64}$'
+              and provider_ref ~ '^pay_[A-Za-z0-9]{1,64}$'
+            )
+            or
+            (
+              provider = 'stripe'
+              and country = 'AE'
+              and currency = 'AED'
+              and provider_order_id ~ '^cs_test_[A-Za-z0-9]{1,256}$'
+              and provider_ref ~ '^pi_[A-Za-z0-9]{1,256}$'
+            )
+          )
+
+          and (
+            payment_option = 'prepaid'
+            or (
+              payment_option = 'pay_after'
+
+              and exists (
+                select 1
+                from public.service_requests sr
+
+                where sr.order_id = o.id
+                  and sr.payment_option = 'pay_after'
+                  and sr.status = 'converted'
+                  and sr.checkout_creation_status = 'created'
+
+                  and sr.checkout_attempt_id is not null
+                  and sr.checkout_started_at is not null
+                  and sr.checkout_completed_at is not null
+
+                  and sr.checkout_completed_at >=
+                    sr.checkout_started_at
+
+                  and sr.country = o.country
+                  and sr.currency = o.currency
+                  and sr.amount = o.amount
+
+                  and sr.terms_accepted_at =
+                    o.terms_accepted_at
+              )
+            )
+          )
+        ) is true as whatsapp_delivery_eligible
+
+      from public.orders o
 
       where id = ${id}::uuid
 
@@ -843,7 +913,10 @@ async function OrderDetails({
         else whatsapp_delivered_at
       end as whatsapp_delivered_at,
 
-      is_deleted
+      is_deleted,
+
+      (not is_deleted and whatsapp_delivery_eligible)
+        as whatsapp_delivery_eligible
 
     from classified_order
   `;
@@ -1004,17 +1077,23 @@ async function OrderDetails({
               submissionConfirmed={submissionConfirmed}
             />
           ) : (
-            <section className="premium-card mt-6 p-6">
-              <h2 className="text-lg font-bold text-zinc-900">
-                Service management
-              </h2>
-
-              <p className="mt-3 text-sm leading-relaxed text-zinc-500">
-                {paymentConfirmed
-                  ? "Payment is recorded. WhatsApp service actions will be available after the new order management workflow is implemented."
-                  : "Payment has not been confirmed. Do not begin prepaid resume processing."}
-              </p>
-            </section>
+            <AdminWhatsAppDelivery
+              key={`${order.id}:${order.status}`}
+              orderId={order.id}
+              orderStatus={order.status}
+              phoneNumber={order.phone_number}
+              paymentConfirmed={paymentConfirmed}
+              deliveryEligible={
+                order.whatsapp_delivery_eligible
+              }
+              deliveredAt={
+                order.whatsapp_delivered_at
+                  ? new Date(
+                      order.whatsapp_delivered_at
+                    ).toISOString()
+                  : null
+              }
+            />
           )}
 
           <OrderTimeline order={order} />

@@ -1,4 +1,8 @@
+import type { ServiceAnalytics } from "./service-analytics";
+
 export type AdminAnalytics = {
+  service: ServiceAnalytics;
+
   reports: {
     active: number;
     expired: number;

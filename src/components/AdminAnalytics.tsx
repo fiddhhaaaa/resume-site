@@ -1,6 +1,8 @@
 
 import type { ReactNode } from "react";
 
+import AdminServiceAnalytics from "@/components/AdminServiceAnalytics";
+
 import type {
   AdminAnalytics as Analytics,
 } from "@/lib/admin/types";
@@ -586,6 +588,8 @@ export default function AdminAnalytics({
       {/* ==========================================
           4. Compact ATS overview
           ========================================== */}
+
+      <AdminServiceAnalytics data={data.service} />
 
       <Panel title="ATS report overview">
 
