@@ -828,7 +828,7 @@ export default function ResultsView({
 
               <p className="text-center text-xs font-medium leading-relaxed text-primary">
                 Unlock your complete analysis
-                with the free email report.
+                with the free WhatsApp report.
               </p>
 
             </div>
@@ -838,7 +838,7 @@ export default function ResultsView({
 
       </div>
 
-      {/* EXISTING EMAIL REPORT FORM */}
+      {/* WHATSAPP REPORT REQUEST */}
 
       {afterScore && (
         <div className="mt-6">

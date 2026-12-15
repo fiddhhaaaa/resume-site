@@ -4,10 +4,82 @@ import { useEffect, useRef, useState } from "react";
 import type { Level, Market } from "@/lib/types";
 import type { CheckResult } from "@/lib/scoring/types";
 import ResultsView from "./ResultsView";
-import EmailGate from "./EmailGate";
+import WhatsAppReportGate from "./WhatsAppReportGate";
 
 const MAX_BYTES = 4 * 1024 * 1024;
 const ALLOWED = [".pdf"];
+
+const RESULT_STORAGE_KEY =
+  "postingglobal:ats-preview:v1";
+
+const RESULT_STORAGE_TTL =
+  24 * 60 * 60 * 1000;
+
+type SavedPreview = {
+  result: CheckResult;
+  claimId: string;
+  lockedIssueCount: number;
+  savedAt: number;
+};
+
+function clearSavedPreview() {
+  try {
+    sessionStorage.removeItem(
+      RESULT_STORAGE_KEY
+    );
+  } catch {
+    // Storage may be unavailable.
+  }
+}
+
+function savePreview(preview: SavedPreview) {
+  try {
+    sessionStorage.setItem(
+      RESULT_STORAGE_KEY,
+      JSON.stringify(preview)
+    );
+  } catch {
+    // The current result remains usable.
+  }
+}
+
+function readSavedPreview(): SavedPreview | null {
+  try {
+    const raw = sessionStorage.getItem(
+      RESULT_STORAGE_KEY
+    );
+
+    if (!raw) return null;
+
+    const saved = JSON.parse(raw);
+    const now = Date.now();
+
+    if (
+      !saved ||
+      typeof saved !== "object" ||
+      typeof saved.savedAt !== "number" ||
+      !Number.isFinite(saved.savedAt) ||
+      saved.savedAt > now ||
+      now - saved.savedAt >= RESULT_STORAGE_TTL ||
+      typeof saved.claimId !== "string" ||
+      !/^[A-Za-z0-9_-]{32}$/.test(saved.claimId) ||
+      !Number.isInteger(saved.lockedIssueCount) ||
+      saved.lockedIssueCount < 0 ||
+      saved.lockedIssueCount > 2 ||
+      !saved.result ||
+      typeof saved.result !== "object" ||
+      !Array.isArray(saved.result.topIssues)
+    ) {
+      clearSavedPreview();
+      return null;
+    }
+
+    return saved as SavedPreview;
+  } catch {
+    clearSavedPreview();
+    return null;
+  }
+}
 
 const PDF_REQUIRED_MESSAGE =
   "Please upload a text-based PDF. If your resume is a Word document, save it as a PDF before uploading.";
@@ -188,7 +260,23 @@ export default function UploadBox() {
   const [lockedIssueCount, setLockedIssueCount] =
     useState(0);
 
+  const [restoring, setRestoring] = useState(true);
+
   const ready = Boolean(file && level && applyingTo);
+
+  useEffect(() => {
+    const saved = readSavedPreview();
+
+    if (saved) {
+      setResult(saved.result);
+      setClaimId(saved.claimId);
+      setLockedIssueCount(
+        saved.lockedIssueCount
+      );
+    }
+
+    setRestoring(false);
+  }, []);
 
   useEffect(() => {
     if (result) {
@@ -210,6 +298,7 @@ export default function UploadBox() {
   }
 
   function reset() {
+    clearSavedPreview();
     setStep(1);
     setResult(null);
     setFile(null);
@@ -289,6 +378,7 @@ export default function UploadBox() {
       return;
     }
 
+    clearSavedPreview();
     setLoading(true);
     setError("");
     setResult(null);
@@ -333,7 +423,49 @@ export default function UploadBox() {
           : 0
       );
 
-      setResult(data.result as CheckResult);
+      if (
+        !data.result ||
+        typeof data.result !== "object" ||
+        !Array.isArray(data.result.topIssues)
+      ) {
+        throw new Error(
+          "Unable to display your resume analysis."
+        );
+      }
+
+      const nextResult =
+        data.result as CheckResult;
+
+      const nextClaimId =
+        typeof data.claimId === "string" &&
+        /^[A-Za-z0-9_-]{32}$/.test(data.claimId)
+          ? data.claimId
+          : null;
+
+      const nextLockedCount =
+        typeof data.lockedIssueCount === "number" &&
+        Number.isFinite(data.lockedIssueCount)
+          ? Math.min(
+              2,
+              Math.max(
+                0,
+                Math.floor(data.lockedIssueCount)
+              )
+            )
+          : 0;
+
+      setClaimId(nextClaimId);
+      setLockedIssueCount(nextLockedCount);
+      setResult(nextResult);
+
+      if (nextClaimId) {
+        savePreview({
+          result: nextResult,
+          claimId: nextClaimId,
+          lockedIssueCount: nextLockedCount,
+          savedAt: Date.now(),
+        });
+      }
     } catch (error) {
       setError(
         error instanceof Error
@@ -354,7 +486,20 @@ export default function UploadBox() {
         (result ? "max-w-6xl" : "max-w-3xl")
       }
     >
-      {!result && (
+      {restoring && (
+        <div
+          role="status"
+          className="premium-card p-8 text-center"
+        >
+          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-purple-200 border-t-primary" />
+
+          <p className="mt-4 text-sm text-zinc-500">
+            Loading your resume checker...
+          </p>
+        </div>
+      )}
+
+      {!restoring && !result && (
         <div className="premium-card mx-auto w-full max-w-3xl overflow-hidden">
 
           {/* WIZARD HEADER */}
@@ -910,7 +1055,7 @@ export default function UploadBox() {
         </div>
       )}
 
-      {/* ATS RESULTS AND EMAIL GATE */}
+      {/* ATS RESULTS AND WHATSAPP GATE */}
       <div
         ref={resultRef}
         className="mx-auto w-full min-w-0 max-w-6xl scroll-mt-28"
@@ -923,7 +1068,7 @@ export default function UploadBox() {
             onReset={reset}
             afterScore={
               claimId
-                ? <EmailGate claimId={claimId} />
+                ? <WhatsAppReportGate claimId={claimId} />
                 : undefined
             }
           />

@@ -202,17 +202,9 @@ export default function WhatsAppReportGate({
 
       setStatus("ready");
 
-      // Open WhatsApp in the current tab.
-      //
-      // Avoid asynchronous popup windows
-      // that browsers may block.
-      //
-      // The customer must manually send
-      // the prefilled message.
-
-      window.location.assign(
-        data.whatsappUrl
-      );
+      // Keep the ATS results page open.
+      // The customer opens WhatsApp using
+      // the ready-state link below.
 
     } catch (err) {
       setError(
@@ -281,7 +273,8 @@ export default function WhatsAppReportGate({
 
             <a
               href={whatsappUrl}
-              rel="noreferrer"
+              target="_blank"
+              rel="noopener noreferrer"
               className="mt-5 inline-flex w-full items-center justify-center gap-3 rounded-xl bg-[#128C7E] px-5 py-4 text-sm font-bold text-white transition hover:bg-[#08776B] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-600"
             >
               <WhatsAppIcon />
@@ -289,8 +282,9 @@ export default function WhatsAppReportGate({
             </a>
 
             <p className="mt-3 text-xs text-zinc-500">
-              If WhatsApp did not open
-              automatically, use the button above.
+              WhatsApp opens separately.
+              Your resume score will remain
+              available on this page.
             </p>
 
           </div>
