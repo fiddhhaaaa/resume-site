@@ -12,20 +12,25 @@ import {
   confirmRazorpayPayment,
 } from "@/lib/payments/razorpay-verification";
 
-function reply(
-  body: Record<string, unknown>,
-  status: number
-) {
-  return NextResponse.json(body, {
-    status,
-    headers: {
-      "Cache-Control": "no-store",
-    },
-  });
-}
+import {
+  readPaymentRequestBody,
+} from "@/lib/payments/request-body";
+
+// --------------------------------------------------
+// CONFIGURATION
+// --------------------------------------------------
+
+const MAX_BODY_BYTES = 256 * 1024;
+
+const SIGNATURE_RE = /^[a-fA-F0-9]{64}$/;
+
+// --------------------------------------------------
+// TYPES
+// --------------------------------------------------
 
 type RazorpayEvent = {
-  event?: string;
+  event: string;
+
   payload?: {
     payment?: {
       entity?: {
@@ -36,8 +41,44 @@ type RazorpayEvent = {
   };
 };
 
+// --------------------------------------------------
+// RESPONSE HELPER
+// --------------------------------------------------
+
+function reply(
+  body: Record<string, unknown>,
+  status: number
+) {
+  return NextResponse.json(body, {
+    status,
+
+    headers: {
+      "Cache-Control": "no-store",
+
+      "Referrer-Policy": "no-referrer",
+
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
+// --------------------------------------------------
+// RAZORPAY WEBHOOK ENDPOINT
+// --------------------------------------------------
+
 export async function POST(req: Request) {
   try {
+    // --------------------------------------------------
+    // 1. Enforce sandbox environment protection.
+    //
+    // Webhook processing must remain
+    // independent of customer payment
+    // launch availability.
+    //
+    // Live Razorpay processing is not
+    // implemented or approved for launch.
+    // --------------------------------------------------
+
     if (!isRazorpaySandboxEnabled()) {
       return reply(
         {
@@ -48,7 +89,20 @@ export async function POST(req: Request) {
       );
     }
 
+    // Validate the configured sandbox
+    // payment credentials.
+
     getRazorpayConfig();
+
+    // --------------------------------------------------
+    // 2. Validate the webhook signature header.
+    //
+    // Razorpay webhook signatures use
+    // HMAC-SHA256 hexadecimal values.
+    //
+    // Reject missing or malformed signatures
+    // before reading the request body.
+    // --------------------------------------------------
 
     const signature = req.headers.get(
       "x-razorpay-signature"
@@ -64,22 +118,58 @@ export async function POST(req: Request) {
       );
     }
 
-    const rawBody = await req.text();
-
-    if (
-      Buffer.byteLength(rawBody) >
-      256 * 1024
-    ) {
+    if (!SIGNATURE_RE.test(signature)) {
       return reply(
         {
           error:
-            "Payload too large.",
+            "Invalid webhook signature.",
         },
-        413
+        400
       );
     }
 
-    // Verify the original body before parsing.
+    // --------------------------------------------------
+    // 3. Read the original request body.
+    //
+    // The shared utility validates:
+    //
+    // - JSON content type
+    // - Declared content length
+    // - Maximum request size
+    // - Actual request length
+    // - UTF-8 encoding
+    //
+    // The original valid UTF-8 text is
+    // preserved without JSON reserialization.
+    // --------------------------------------------------
+
+    const requestBody =
+      await readPaymentRequestBody(
+        req,
+        MAX_BODY_BYTES
+      );
+
+    if (!requestBody.ok) {
+      return reply(
+        {
+          error: requestBody.error,
+        },
+        requestBody.status
+      );
+    }
+
+    const rawBody = requestBody.raw;
+
+    // --------------------------------------------------
+    // 4. Verify the original webhook body.
+    //
+    // Never parse, modify or reserialize
+    // the JSON before signature verification.
+    //
+    // Signature verification authenticates
+    // the incoming Razorpay notification.
+    // --------------------------------------------------
+
     if (
       !verifyWebhookSignature(
         rawBody,
@@ -95,6 +185,10 @@ export async function POST(req: Request) {
       );
     }
 
+    // --------------------------------------------------
+    // 5. Parse the authenticated JSON payload.
+    // --------------------------------------------------
+
     let event: RazorpayEvent;
 
     try {
@@ -104,7 +198,8 @@ export async function POST(req: Request) {
         !parsed ||
         typeof parsed !== "object" ||
         Array.isArray(parsed) ||
-        typeof parsed.event !== "string"
+        typeof parsed.event !== "string" ||
+        parsed.event.length === 0
       ) {
         return reply(
           {
@@ -115,7 +210,7 @@ export async function POST(req: Request) {
         );
       }
 
-      event = parsed;
+      event = parsed as RazorpayEvent;
     } catch {
       return reply(
         {
@@ -125,6 +220,14 @@ export async function POST(req: Request) {
         400
       );
     }
+
+    // --------------------------------------------------
+    // 6. Process captured payment events only.
+    //
+    // Other authenticated event types
+    // are acknowledged without changing
+    // local payment records.
+    // --------------------------------------------------
 
     if (
       event.event !== "payment.captured"
@@ -138,10 +241,19 @@ export async function POST(req: Request) {
       );
     }
 
+    // --------------------------------------------------
+    // 7. Extract payment identifiers.
+    //
+    // Do not trust webhook amounts,
+    // currencies or payment statuses
+    // as the sole evidence of payment.
+    // --------------------------------------------------
+
     const payment =
       event.payload?.payment?.entity;
 
     const paymentId = payment?.id;
+
     const orderId = payment?.order_id;
 
     if (
@@ -157,11 +269,26 @@ export async function POST(req: Request) {
       );
     }
 
+    // --------------------------------------------------
+    // 8. Confirm payment server-side.
+    //
+    // The centralized confirmation logic
+    // validates the local order and actual
+    // Razorpay payment information.
+    //
+    // Existing recorded payments are
+    // handled idempotently.
+    // --------------------------------------------------
+
     const result =
       await confirmRazorpayPayment(
         orderId,
         paymentId
       );
+
+    // --------------------------------------------------
+    // 9. Acknowledge confirmed payments.
+    // --------------------------------------------------
 
     if (
       result === "paid" ||
@@ -176,9 +303,17 @@ export async function POST(req: Request) {
       );
     }
 
+    // --------------------------------------------------
+    // 10. Handle unknown orders.
+    //
+    // The payment may belong to another
+    // application using the same Razorpay
+    // account.
+    //
+    // Preserve the existing behaviour.
+    // --------------------------------------------------
+
     if (result === "not_found") {
-      // This may belong to another application
-      // using the same Razorpay account.
       return reply(
         {
           received: true,
@@ -187,6 +322,14 @@ export async function POST(req: Request) {
         200
       );
     }
+
+    // --------------------------------------------------
+    // 11. Handle payments awaiting confirmation.
+    //
+    // Do not acknowledge successful
+    // processing until the payment
+    // has been confirmed.
+    // --------------------------------------------------
 
     if (result === "pending") {
       return reply(
@@ -198,8 +341,12 @@ export async function POST(req: Request) {
       );
     }
 
+    // --------------------------------------------------
+    // 12. Reject payment mismatches.
+    // --------------------------------------------------
+
     console.error(
-      "Razorpay webhook payment mismatch"
+      "Razorpay webhook payment mismatch."
     );
 
     return reply(
@@ -209,12 +356,13 @@ export async function POST(req: Request) {
       },
       400
     );
-  } catch (error) {
+  } catch {
+    // Never log raw webhook payloads,
+    // customer information, signatures,
+    // payment secrets or private tokens.
+
     console.error(
-      "Razorpay webhook error:",
-      error instanceof Error
-        ? error.message
-        : "unknown"
+      "Razorpay webhook processing failed."
     );
 
     return reply(

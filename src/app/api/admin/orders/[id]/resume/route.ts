@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { allow } from "@/lib/rate-limit";
 
 import {
   guardAdminApi,
@@ -21,6 +22,18 @@ type ResumeRow = {
   resume_data: Buffer | null;
 };
 
+function securityHeaders() {
+  return {
+    ...adminResponseHeaders(),
+
+    "Content-Security-Policy":
+      "default-src 'none'; sandbox",
+
+    "Cross-Origin-Resource-Policy":
+      "same-origin",
+  };
+}
+
 function fail(
   message: string,
   status: number
@@ -29,7 +42,7 @@ function fail(
     { error: message },
     {
       status,
-      headers: adminResponseHeaders(),
+      headers: securityHeaders(),
     }
   );
 }
@@ -74,22 +87,60 @@ export async function GET(
       );
     }
 
+    // Strict rate limiting for
+    // administrator resume downloads.
+
+    if (
+      !(await allow(
+        req,
+        "admin-resume-download",
+        60,
+        3600,
+        {
+          failClosed: true,
+        }
+      ))
+    ) {
+      return fail(
+        "Too many download requests. Please try again later.",
+        429
+      );
+    }
+
     const sql = db();
+
+    // Retrieve only eligible,
+    // non-deleted customer resumes.
 
     const rows = await sql<ResumeRow[]>`
       select
         resume_name,
         resume_type,
         resume_data
-      from orders
+
+      from public.orders
+
       where id = ${id}::uuid
+
         and status in (
           'submitted',
           'in_progress',
           'delivered'
         )
+
         and paid_at is not null
+
+        and submitted_at is not null
+
         and resume_data is not null
+
+        and (
+          email is null
+
+          or lower(email)
+            not like '%@deleted.invalid'
+        )
+
       limit 1
     `;
 
@@ -127,14 +178,21 @@ export async function GET(
       data.subarray(0, 5).toString() === "%PDF-"
     ) {
       extension = ".pdf";
+
       contentType = PDF_TYPE;
     } else if (
       order.resume_type === DOCX_TYPE &&
       data.subarray(0, 4).equals(
-        Buffer.from([0x50, 0x4b, 0x03, 0x04])
+        Buffer.from([
+          0x50,
+          0x4b,
+          0x03,
+          0x04,
+        ])
       )
     ) {
       extension = ".docx";
+
       contentType = DOCX_TYPE;
     } else {
       return fail(
@@ -154,30 +212,22 @@ export async function GET(
         status: 200,
 
         headers: {
-          ...adminResponseHeaders(),
+          ...securityHeaders(),
 
-          "Content-Type": contentType,
+          "Content-Type":
+            contentType,
 
           "Content-Disposition":
             `attachment; filename="${fileName}"`,
 
           "Content-Length":
             String(data.length),
-
-          "Content-Security-Policy":
-            "default-src 'none'; sandbox",
-
-          "Cross-Origin-Resource-Policy":
-            "same-origin",
         },
       }
     );
-  } catch (error) {
+  } catch {
     console.error(
-      "Admin resume download error:",
-      error instanceof Error
-        ? error.message
-        : "unknown"
+      "Admin resume download failed."
     );
 
     return fail(

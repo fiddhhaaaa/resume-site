@@ -5,10 +5,18 @@ import {
 
 import { db } from "@/lib/db";
 import { markOrderPaid } from "@/lib/orders";
+
 import {
   getRazorpayConfig,
   razorpayRequest,
 } from "./razorpay";
+
+const COMPLETED_STATUSES = [
+  "paid",
+  "submitted",
+  "in_progress",
+  "delivered",
+];
 
 type LocalOrder = {
   id: string;
@@ -18,6 +26,8 @@ type LocalOrder = {
   currency: string;
   country: string;
   status: string;
+  paid_at: Date | string | null;
+  email: string | null;
 };
 
 type RazorpayPayment = {
@@ -29,6 +39,13 @@ type RazorpayPayment = {
   status: string;
   captured: boolean;
   amount_refunded: number;
+};
+
+type PaymentState = {
+  status: string;
+  provider_ref: string | null;
+  paid_at: Date | string | null;
+  email: string | null;
 };
 
 export type VerificationResult =
@@ -56,6 +73,46 @@ export function isRazorpayPaymentId(
   );
 }
 
+function isPrivacyDeleted(
+  email: string | null
+): boolean {
+  return (
+    email
+      ?.toLowerCase()
+      .endsWith("@deleted.invalid") ??
+    false
+  );
+}
+
+function isRecordedPayment(
+  order: PaymentState,
+  paymentId: string
+): boolean {
+  if (
+    order.paid_at === null ||
+    order.provider_ref !== paymentId
+  ) {
+    return false;
+  }
+
+  if (
+    COMPLETED_STATUSES.includes(
+      order.status
+    )
+  ) {
+    return true;
+  }
+
+  // A privacy-deleted order may retain
+  // its pending service status while
+  // its financial payment is recorded.
+
+  return (
+    order.status === "pending" &&
+    isPrivacyDeleted(order.email)
+  );
+}
+
 export function verifyHmac(
   payload: string,
   signature: unknown,
@@ -80,6 +137,12 @@ export function verifyHmac(
     signature,
     "hex"
   );
+
+  if (
+    expected.length !== received.length
+  ) {
+    return false;
+  }
 
   return timingSafeEqual(
     expected,
@@ -130,7 +193,13 @@ export function verifyWebhookSignature(
 }
 
 export function matchesCapturedPayment(
-  order: LocalOrder,
+  order: Pick<
+    LocalOrder,
+    | "country"
+    | "currency"
+    | "amount"
+    | "provider_order_id"
+  >,
   payment: RazorpayPayment,
   paymentId: string
 ): boolean {
@@ -155,6 +224,8 @@ export async function confirmRazorpayPayment(
   orderId: string,
   paymentId: string
 ): Promise<VerificationResult> {
+  // 1. Validate provider identifiers.
+
   if (
     !isRazorpayOrderId(orderId) ||
     !isRazorpayPaymentId(paymentId)
@@ -162,10 +233,13 @@ export async function confirmRazorpayPayment(
     return "invalid";
   }
 
-  // Sandbox only during the current integration.
+  // 2. Preserve the sandbox restriction.
+
   getRazorpayConfig();
 
   const sql = db();
+
+  // 3. Retrieve the local order.
 
   const rows = await sql<LocalOrder[]>`
     select
@@ -175,11 +249,18 @@ export async function confirmRazorpayPayment(
       amount,
       currency,
       country,
-      status
-    from orders
+      status,
+      paid_at,
+      email
+
+    from public.orders
+
     where provider = 'razorpay'
+
       and provider_order_id = ${orderId}
-    limit 1`;
+
+    limit 1
+  `;
 
   const order = rows[0];
 
@@ -187,29 +268,54 @@ export async function confirmRazorpayPayment(
     return "not_found";
   }
 
-  if (order.status !== "pending") {
-    const completedStatuses = [
-      "paid",
-      "submitted",
-      "in_progress",
-      "delivered",
-    ];
+  // 4. Validate the local payment
+  // configuration before proceeding.
 
-    if (
-      completedStatuses.includes(order.status) &&
-      order.provider_ref === paymentId
-    ) {
-      return "already_paid";
-    }
-
+  if (
+    order.country !== "IN" ||
+    order.currency !== "INR" ||
+    !Number.isSafeInteger(order.amount) ||
+    order.amount <= 0
+  ) {
     return "invalid";
   }
+
+  // 5. Handle previously recorded
+  // payments without repeating the
+  // financial update.
+
+  if (
+    isRecordedPayment(
+      order,
+      paymentId
+    )
+  ) {
+    return "already_paid";
+  }
+
+  // A different payment reference or
+  // inconsistent payment state requires
+  // manual investigation.
+
+  if (
+    order.paid_at !== null ||
+    order.provider_ref !== null ||
+    order.status !== "pending"
+  ) {
+    return "invalid";
+  }
+
+  // 6. Retrieve the payment directly
+  // from Razorpay.
 
   const payment =
     await razorpayRequest<RazorpayPayment>(
       "/payments/" + paymentId,
       "GET"
     );
+
+  // 7. Verify the payment association,
+  // amount and currency.
 
   if (
     payment.id !== paymentId ||
@@ -222,9 +328,15 @@ export async function confirmRazorpayPayment(
     return "invalid";
   }
 
+  // Authorization alone is not a
+  // confirmed captured payment.
+
   if (payment.status === "authorized") {
     return "pending";
   }
+
+  // 8. Confirm capture and ensure the
+  // payment has not been refunded.
 
   if (
     !matchesCapturedPayment(
@@ -236,6 +348,12 @@ export async function confirmRazorpayPayment(
     return "invalid";
   }
 
+  // 9. Record the confirmed payment.
+  //
+  // markOrderPaid handles privacy-deleted
+  // orders without restarting their
+  // service workflow or sending emails.
+
   const paid = await markOrderPaid({
     orderId: order.id,
     providerRef: paymentId,
@@ -245,25 +363,34 @@ export async function confirmRazorpayPayment(
     return "paid";
   }
 
-  // Another callback may have completed the
-  // same payment while this request was running.
-  const current = await sql<{
-    status: string;
-    provider_ref: string | null;
-  }[]>`
-    select status, provider_ref
-    from orders
+  // 10. Another callback may have
+  // recorded the same payment while
+  // this request was running.
+
+  const currentRows = await sql<
+    PaymentState[]
+  >`
+    select
+      status,
+      provider_ref,
+      paid_at,
+      email
+
+    from public.orders
+
     where id = ${order.id}
-    limit 1`;
+
+    limit 1
+  `;
+
+  const current = currentRows[0];
 
   if (
-    current[0]?.provider_ref === paymentId &&
-    [
-      "paid",
-      "submitted",
-      "in_progress",
-      "delivered",
-    ].includes(current[0].status)
+    current &&
+    isRecordedPayment(
+      current,
+      paymentId
+    )
   ) {
     return "already_paid";
   }

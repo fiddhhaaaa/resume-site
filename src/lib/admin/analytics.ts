@@ -1,10 +1,7 @@
-
 import "server-only";
 
 import { db } from "@/lib/db";
-
 import { percentage } from "./metrics";
-
 import type { AdminAnalytics } from "./types";
 
 // --------------------------------------------------
@@ -134,9 +131,7 @@ export async function getAdminAnalytics():
     WITH
 
     -- Normalize existing ATS report data.
-    --
-    -- Preserve the existing scoring,
-    -- coverage and assessment logic.
+    -- Preserve scoring and assessment logic.
 
     normalized AS (
       SELECT
@@ -213,13 +208,16 @@ export async function getAdminAnalytics():
       FROM public.reports
     ),
 
-    -- Recorded paid orders.
+    -- Financial payment records.
     --
-    -- Exclude pending and unpaid orders.
+    -- Payment confirmation is independent
+    -- of customer service workflow status.
     --
-    -- These figures represent recorded
-    -- gross payments, not net revenue
-    -- or confirmed bank settlements.
+    -- Preserve recorded payments even when
+    -- personal information has been deleted.
+    --
+    -- These are gross recorded payments,
+    -- not net revenue or bank settlements.
 
     paid_orders_data AS (
       SELECT
@@ -228,18 +226,17 @@ export async function getAdminAnalytics():
         report_request_id,
         country,
         currency,
-        amount
+        amount,
+        status,
+
+        (
+          lower(coalesce(email, ''))
+          LIKE '%@deleted.invalid'
+        ) AS privacy_deleted
 
       FROM public.orders
 
       WHERE paid_at IS NOT NULL
-
-        AND status IN (
-          'paid',
-          'submitted',
-          'in_progress',
-          'delivered'
-        )
 
         AND amount > 0
 
@@ -256,14 +253,36 @@ export async function getAdminAnalytics():
         )
     ),
 
+    -- Active paid customer conversions.
+    --
+    -- Financial records belonging to
+    -- privacy-deleted customers must not
+    -- contribute to the active funnel.
+
+    active_paid_orders AS (
+      SELECT
+        id,
+        report_id,
+        report_request_id
+
+      FROM paid_orders_data
+
+      WHERE NOT privacy_deleted
+
+        AND status IN (
+          'paid',
+          'submitted',
+          'in_progress',
+          'delivered'
+        )
+    ),
+
     -- WhatsApp report requests.
     --
     -- Restrict the funnel to active,
     -- unexpired ATS reports.
     --
-    -- Each request is counted once,
-    -- even if multiple paid orders
-    -- are associated with it.
+    -- Count each request only once.
 
     active_requests AS (
       SELECT
@@ -279,7 +298,7 @@ export async function getAdminAnalytics():
         EXISTS (
           SELECT 1
 
-          FROM paid_orders_data AS po
+          FROM active_paid_orders AS po
 
           WHERE
             po.report_request_id = rr.id
@@ -436,11 +455,7 @@ export async function getAdminAnalytics():
     -- WhatsApp conversion funnel.
     --
     -- Contact and delivery timestamps
-    -- represent manually recorded
-    -- executive confirmations.
-    --
-    -- They do not represent WhatsApp
-    -- API delivery or read receipts.
+    -- represent manual confirmations.
 
     whatsapp_stats AS (
       SELECT
@@ -492,6 +507,7 @@ export async function getAdminAnalytics():
 
         count(*) FILTER (
           WHERE billing_country IS NULL
+
           OR billing_country NOT IN (
             'IN',
             'AE'
@@ -503,11 +519,9 @@ export async function getAdminAnalytics():
 
     -- Customer records.
     --
-    -- Count each customer record once.
-    --
-    -- Source describes the customer's
-    -- recorded acquisition source,
-    -- not their latest purchase.
+    -- Count retained customer records.
+    -- Privacy-deleted leads are removed
+    -- by the privacy deletion transaction.
 
     customer_stats AS (
       SELECT
@@ -553,12 +567,13 @@ export async function getAdminAnalytics():
       FROM public.leads
     ),
 
-    -- Payment totals.
+    -- Financial payment totals.
+    --
+    -- Include retained financial records
+    -- independently of service status.
     --
     -- Keep INR and AED separate.
-    --
-    -- Monetary values remain in minor
-    -- units until frontend formatting.
+    -- Store amounts in minor units.
 
     payment_stats AS (
       SELECT
@@ -594,10 +609,8 @@ export async function getAdminAnalytics():
       FROM paid_orders_data
     )
 
-    -- Each statistics CTE returns one row.
-    --
-    -- Combine them without multiplying
-    -- individual customer or order records.
+    -- Combine aggregate statistics without
+    -- multiplying customer or order records.
 
     SELECT
       rs.*,

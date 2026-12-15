@@ -31,6 +31,9 @@ type DeliveredOrder = {
 type ExistingOrder = {
   id: string;
   status: string;
+  email: string | null;
+  source: string;
+  phone_number: string | null;
 };
 
 function reply(
@@ -88,7 +91,10 @@ export async function POST(
         req,
         "admin-order-delivery",
         30,
-        3600
+        3600,
+        {
+          failClosed: true,
+        }
       ))
     ) {
       return reply(
@@ -97,6 +103,90 @@ export async function POST(
             "Too many delivery requests. Please try again later.",
         },
         429
+      );
+    }
+
+    const sql = db();
+
+    // Reject ineligible orders before
+    // processing an uploaded file.
+
+    const existing =
+      await sql<ExistingOrder[]>`
+        select
+          id,
+          status,
+          email,
+          source,
+          phone_number
+
+        from public.orders
+
+        where id = ${id}::uuid
+
+        limit 1
+      `;
+
+    const current = existing[0];
+
+    if (!current) {
+      return reply(
+        { error: "Order not found." },
+        404
+      );
+    }
+
+    if (
+      current.email
+        ?.toLowerCase()
+        .endsWith("@deleted.invalid")
+    ) {
+      return reply(
+        {
+          error:
+            "Customer data has been deleted. Delivery is not permitted.",
+        },
+        409
+      );
+    }
+
+    // Website delivery remains available
+    // only for legacy orders.
+    //
+    // New orders will use the WhatsApp
+    // delivery workflow.
+
+    if (
+      current.source !== "legacy" ||
+      current.phone_number !== null ||
+      current.email === null
+    ) {
+      return reply(
+        {
+          error:
+            "This order does not use the legacy website delivery workflow.",
+        },
+        409
+      );
+    }
+
+    if (current.status === "delivered") {
+      return reply(
+        {
+          error:
+            "This order has already been delivered. Existing deliveries cannot be overwritten.",
+        },
+        409
+      );
+    }
+
+    if (current.status !== "in_progress") {
+      return reply(
+        {
+          error:
+            "Only eligible in-progress orders can be delivered.",
+        },
+        409
       );
     }
 
@@ -136,10 +226,73 @@ export async function POST(
       );
     }
 
+    // Enforce the request size even
+    // when Content-Length is missing.
+
+    const reader = req.body?.getReader();
+
+    if (!reader) {
+      return reply(
+        {
+          error:
+            "Invalid file upload request.",
+        },
+        400
+      );
+    }
+
+    const chunks: Uint8Array[] = [];
+
+    let receivedBytes = 0;
+
+    try {
+      while (true) {
+        const { done, value } =
+          await reader.read();
+
+        if (done) {
+          break;
+        }
+
+        receivedBytes += value.byteLength;
+
+        if (
+          receivedBytes >
+          MAX_REQUEST_BYTES
+        ) {
+          await reader.cancel();
+
+          return reply(
+            {
+              error:
+                "The uploaded file is too large.",
+            },
+            413
+          );
+        }
+
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
     let form: FormData;
 
     try {
-      form = await req.formData();
+      const boundedRequest =
+        new Request(req.url, {
+          method: "POST",
+
+          headers: {
+            "Content-Type": contentType,
+          },
+
+          body: Buffer.concat(chunks),
+        });
+
+      form =
+        await boundedRequest.formData();
     } catch {
       return reply(
         {
@@ -188,13 +341,14 @@ export async function POST(
       file.name.toLowerCase();
 
     let mimeType: string;
+
     let extension: string;
 
     const isPdf =
       originalName.endsWith(".pdf") &&
       data
         .subarray(0, 5)
-        .toString() === "%PDF-";
+        .toString("ascii") === "%PDF-";
 
     const isDocx =
       originalName.endsWith(".docx") &&
@@ -211,9 +365,11 @@ export async function POST(
 
     if (isPdf) {
       mimeType = PDF_TYPE;
+
       extension = ".pdf";
     } else if (isDocx) {
       mimeType = DOCX_TYPE;
+
       extension = ".docx";
     } else {
       return reply(
@@ -232,19 +388,15 @@ export async function POST(
 
     const deliveryToken = randomToken();
 
-    const sql = db();
-
-    // Atomic delivery operation.
+    // Repeat every important eligibility
+    // check in the atomic database update.
     //
-    // Only an eligible in-progress order
-    // can be marked as delivered.
-    //
-    // Existing completed deliveries
-    // cannot be overwritten.
+    // This prevents delivery if customer
+    // data was deleted during file upload.
 
     const updated =
       await sql<DeliveredOrder[]>`
-        update orders
+        update public.orders
 
         set
           delivery_name = ${fileName},
@@ -277,7 +429,16 @@ export async function POST(
 
           and delivered_at is null
 
-          and email not like '%@deleted.invalid'
+          and source = 'legacy'
+
+          and payment_option = 'prepaid'
+
+          and phone_number is null
+
+          and email is not null
+
+          and lower(email)
+            not like '%@deleted.invalid'
 
         returning
           id,
@@ -311,31 +472,50 @@ export async function POST(
       );
     }
 
-    const existing =
+    // Check whether the order changed
+    // during the delivery request.
+
+    const latest =
       await sql<ExistingOrder[]>`
         select
           id,
-          status
+          status,
+          email,
+          source,
+          phone_number
 
-        from orders
+        from public.orders
 
         where id = ${id}::uuid
 
         limit 1
       `;
 
-    if (!existing[0]) {
+    const latestOrder = latest[0];
+
+    if (!latestOrder) {
       return reply(
-        {
-          error:
-            "Order not found.",
-        },
+        { error: "Order not found." },
         404
       );
     }
 
     if (
-      existing[0].status === "delivered"
+      latestOrder.email
+        ?.toLowerCase()
+        .endsWith("@deleted.invalid")
+    ) {
+      return reply(
+        {
+          error:
+            "Customer data has been deleted. Delivery is not permitted.",
+        },
+        409
+      );
+    }
+
+    if (
+      latestOrder.status === "delivered"
     ) {
       return reply(
         {

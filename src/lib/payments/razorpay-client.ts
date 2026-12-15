@@ -13,7 +13,8 @@ export type RazorpayCheckoutData = {
   amount: number;
   currency: string;
   name: string;
-  email: string;
+  email: string | null;
+  phoneNumber?: string | null;
   url: string;
 };
 
@@ -27,7 +28,8 @@ type RazorpayOptions = {
 
   prefill: {
     name: string;
-    email: string;
+    email?: string;
+    contact?: string;
   };
 
   theme: {
@@ -72,29 +74,44 @@ type RazorpayInstance = {
 
   on: (
     event: string,
-    handler: () => void
+    callback: (response: unknown) => void
   ) => void;
 };
 
-type RazorpayWindow = Window & {
-  Razorpay?: new (
-    options: RazorpayOptions
-  ) => RazorpayInstance;
-};
+declare global {
+  interface Window {
+    Razorpay?: new (
+      options: RazorpayOptions
+    ) => RazorpayInstance;
+  }
+}
 
 type CheckoutCallbacks = {
-  onVerifying: () => void;
-  onFailure: () => void;
-  onDismiss: () => void;
+  onVerifying?: () => void;
+  onFailure?: () => void;
+  onDismiss?: () => void;
 };
 
+const ORDER_ID_RE =
+  /^order_[a-zA-Z0-9]+$/;
+
+const PRIVATE_ORDER_PATH_RE =
+  /^\/order\/[A-Za-z0-9_-]{20,64}$/;
+
+const PHONE_RE =
+  /^\+[1-9]\d{7,14}$/;
+
+const EMAIL_RE =
+  /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
 export function isRazorpayReady(): boolean {
-  return Boolean(
-    (window as RazorpayWindow).Razorpay
+  return (
+    typeof window !== "undefined" &&
+    typeof window.Razorpay === "function"
   );
 }
 
-export async function verifyRazorpayCheckout(
+async function verifyRazorpayCheckout(
   response: RazorpayPaymentResponse,
   orderUrl: string
 ): Promise<void> {
@@ -109,11 +126,11 @@ export async function verifyRazorpayCheckout(
         },
 
         body: JSON.stringify({
-          razorpay_order_id:
-            response.razorpay_order_id,
-
           razorpay_payment_id:
             response.razorpay_payment_id,
+
+          razorpay_order_id:
+            response.razorpay_order_id,
 
           razorpay_signature:
             response.razorpay_signature,
@@ -125,8 +142,9 @@ export async function verifyRazorpayCheckout(
       }
     );
   } catch {
-    // Payment may already have been completed.
-    // Redirect to the existing order page for recovery.
+    // The private order page can recover
+    // payment confirmation if verification
+    // is interrupted or temporarily unavailable.
   }
 
   window.location.assign(orderUrl);
@@ -134,29 +152,55 @@ export async function verifyRazorpayCheckout(
 
 export function openRazorpayCheckout(
   data: RazorpayCheckoutData,
-  callbacks: CheckoutCallbacks
+  callbacks: CheckoutCallbacks = {}
 ): void {
-  const Razorpay = (
-    window as RazorpayWindow
-  ).Razorpay;
-
-  if (!Razorpay) {
+  if (
+    typeof window === "undefined" ||
+    !window.Razorpay
+  ) {
     throw new Error(
-      "Payment checkout could not load. Please refresh and try again."
+      "The payment service is not ready. Please try again."
+    );
+  }
+
+  if (data.provider !== "razorpay") {
+    throw new Error(
+      "Invalid payment provider."
+    );
+  }
+
+  // Sandbox-only payment protection.
+
+  if (
+    typeof data.keyId !== "string" ||
+    !data.keyId.startsWith("rzp_test_")
+  ) {
+    throw new Error(
+      "Only Razorpay test payments are currently supported."
     );
   }
 
   if (
-    !data.keyId.startsWith("rzp_test_") ||
-    !/^order_[A-Za-z0-9]+$/.test(
-      data.orderId
-    ) ||
-    !Number.isSafeInteger(data.amount) ||
-    data.amount <= 0 ||
-    data.currency !== "INR"
+    typeof data.orderId !== "string" ||
+    !ORDER_ID_RE.test(data.orderId)
   ) {
     throw new Error(
-      "Invalid payment configuration."
+      "Invalid payment order."
+    );
+  }
+
+  if (
+    !Number.isSafeInteger(data.amount) ||
+    data.amount <= 0
+  ) {
+    throw new Error(
+      "Invalid payment amount."
+    );
+  }
+
+  if (data.currency !== "INR") {
+    throw new Error(
+      "Unsupported payment currency."
     );
   }
 
@@ -166,22 +210,75 @@ export function openRazorpayCheckout(
   );
 
   if (
-    orderUrl.origin !== window.location.origin ||
-    !/^\/order\/[A-Za-z0-9_-]{20,64}$/.test(
+    orderUrl.origin !==
+      window.location.origin ||
+    !PRIVATE_ORDER_PATH_RE.test(
       orderUrl.pathname
-    )
+    ) ||
+    orderUrl.search ||
+    orderUrl.hash
   ) {
     throw new Error(
-      "Invalid order redirect."
+      "Invalid order recovery address."
     );
+  }
+
+  const customerName =
+    typeof data.name === "string"
+      ? data.name.trim().slice(0, 100)
+      : "";
+
+  if (!customerName) {
+    throw new Error(
+      "Customer name is missing."
+    );
+  }
+
+  const prefill: RazorpayOptions["prefill"] =
+    {
+      name: customerName,
+    };
+
+  // Email is optional.
+  // Do not send empty or deleted email addresses.
+
+  if (typeof data.email === "string") {
+    const email = data.email.trim();
+
+    if (
+      email.length <= 254 &&
+      EMAIL_RE.test(email) &&
+      !email
+        .toLowerCase()
+        .endsWith("@deleted.invalid")
+    ) {
+      prefill.email = email;
+    }
+  }
+
+  // Prefill the customer's WhatsApp number
+  // as the Razorpay contact number.
+  //
+  // This does not verify WhatsApp ownership.
+
+  if (
+    typeof data.phoneNumber === "string"
+  ) {
+    const phone = data.phoneNumber.trim();
+
+    if (PHONE_RE.test(phone)) {
+      prefill.contact = phone;
+    }
   }
 
   let paymentSubmitted = false;
   let dismissed = false;
 
-  const checkout = new Razorpay({
+  const options: RazorpayOptions = {
     key: data.keyId,
+
     amount: data.amount,
+
     currency: data.currency,
 
     name: "Posting Global",
@@ -191,10 +288,7 @@ export function openRazorpayCheckout(
 
     order_id: data.orderId,
 
-    prefill: {
-      name: data.name,
-      email: data.email,
-    },
+    prefill,
 
     theme: {
       color: "#4f46e5",
@@ -208,26 +302,32 @@ export function openRazorpayCheckout(
       display: {
         blocks: {
           upi: {
-            name: "UPI",
+            name: "Pay using UPI",
 
             instruments: [
-              { method: "upi" },
+              {
+                method: "upi",
+              },
             ],
           },
 
           cards: {
-            name: "Cards",
+            name: "Pay using cards",
 
             instruments: [
-              { method: "card" },
+              {
+                method: "card",
+              },
             ],
           },
 
           netbanking: {
-            name: "Netbanking",
+            name: "Pay using net banking",
 
             instruments: [
-              { method: "netbanking" },
+              {
+                method: "netbanking",
+              },
             ],
           },
         },
@@ -244,14 +344,19 @@ export function openRazorpayCheckout(
       },
     },
 
-    handler: (response) => {
-      if (paymentSubmitted) {
+    handler: (
+      response: RazorpayPaymentResponse
+    ) => {
+      if (
+        paymentSubmitted ||
+        dismissed
+      ) {
         return;
       }
 
       paymentSubmitted = true;
 
-      callbacks.onVerifying();
+      callbacks.onVerifying?.();
 
       void verifyRazorpayCheckout(
         response,
@@ -270,20 +375,26 @@ export function openRazorpayCheckout(
 
         dismissed = true;
 
-        callbacks.onDismiss();
+        callbacks.onDismiss?.();
       },
     },
-  });
+  };
+
+  const checkout = new window.Razorpay(
+    options
+  );
 
   checkout.on(
     "payment.failed",
     () => {
       if (
-        !paymentSubmitted &&
-        !dismissed
+        paymentSubmitted ||
+        dismissed
       ) {
-        callbacks.onFailure();
+        return;
       }
+
+      callbacks.onFailure?.();
     }
   );
 

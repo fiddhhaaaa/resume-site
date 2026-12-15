@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import Script from "next/script";
 
@@ -12,32 +12,131 @@ import {
   type RazorpayCheckoutData,
 } from "@/lib/payments/razorpay-client";
 
-import Turnstile from "./Turnstile";
+import Turnstile from "@/components/Turnstile";
 
-type CheckoutResponse =
-  | {
-      provider: "dev";
-      url: string;
-    }
-  | RazorpayCheckoutData;
+// --------------------------------------------------
+// TYPES
+// --------------------------------------------------
+
+type Props = {
+  country: CountryCode;
+  priceText: string;
+};
+
+// --------------------------------------------------
+// VALIDATION
+// --------------------------------------------------
+
+const EMAIL_RE =
+  /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+const PRIVATE_ORDER_PATH_RE =
+  /^\/order\/[A-Za-z0-9_-]{20,64}$/;
+
+// --------------------------------------------------
+// PRIVATE ORDER URL VALIDATION
+// --------------------------------------------------
+
+function validateOrderUrl(
+  value: unknown
+): string {
+  if (
+    typeof value !== "string" ||
+    !value ||
+    value.length > 2048
+  ) {
+    throw new Error(
+      "Invalid order recovery address."
+    );
+  }
+
+  const url = new URL(
+    value,
+    window.location.origin
+  );
+
+  if (
+    url.origin !== window.location.origin ||
+    !PRIVATE_ORDER_PATH_RE.test(url.pathname) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  ) {
+    throw new Error(
+      "Invalid order recovery address."
+    );
+  }
+
+  return url.toString();
+}
+
+// --------------------------------------------------
+// STRIPE HOSTED CHECKOUT URL VALIDATION
+// --------------------------------------------------
+
+function validateStripeCheckoutUrl(
+  value: unknown
+): string {
+  if (
+    typeof value !== "string" ||
+    !value ||
+    value.length > 8192
+  ) {
+    throw new Error(
+      "Invalid Stripe checkout address."
+    );
+  }
+
+  const url = new URL(value);
+
+  if (
+    url.protocol !== "https:" ||
+    url.hostname !== "checkout.stripe.com" ||
+    url.port ||
+    url.username ||
+    url.password ||
+    !url.pathname.startsWith("/c/pay/")
+  ) {
+    throw new Error(
+      "Invalid Stripe checkout address."
+    );
+  }
+
+  return url.toString();
+}
+
+// --------------------------------------------------
+// ORDER FORM
+// --------------------------------------------------
 
 export default function OrderForm({
   country,
   priceText,
-}: {
-  country: CountryCode;
-  priceText: string;
-}) {
-  const [name, setName] =
-    useState("");
+}: Props) {
+  const isIndia = country === "IN";
+  const isUAE = country === "AE";
 
-  const [email, setEmail] =
-    useState("");
+  const available = isIndia || isUAE;
+
+  const requiresRazorpay = isIndia;
+
+  const [name, setName] = useState("");
+
+  const [phoneNumber, setPhoneNumber] =
+    useState(
+      isUAE ? "+971" : "+91"
+    );
+
+  const [email, setEmail] = useState("");
 
   const [agreed, setAgreed] =
     useState(false);
 
   const [loading, setLoading] =
+    useState(false);
+
+  const [verifying, setVerifying] =
     useState(false);
 
   const [error, setError] =
@@ -49,13 +148,8 @@ export default function OrderForm({
   const [scriptFailed, setScriptFailed] =
     useState(false);
 
-  const [verifying, setVerifying] =
-    useState(false);
-
   const [orderUrl, setOrderUrl] =
-    useState<string | null>(null);
-
-  const submitting = useRef(false);
+    useState("");
 
   const [token, setToken] =
     useState<string | null>(null);
@@ -63,37 +157,175 @@ export default function OrderForm({
   const [resetKey, setResetKey] =
     useState(0);
 
+  const submitting = useRef(false);
+
   const needsCheck = Boolean(
     process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
   );
 
+  const paymentReady =
+    !requiresRazorpay ||
+    razorpayReady;
+
+  const paymentScriptFailed =
+    requiresRazorpay &&
+    scriptFailed;
+
+  const locked =
+    loading ||
+    verifying ||
+    Boolean(orderUrl);
+
+  const inputClass =
+    "mt-2 w-full rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm text-zinc-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 disabled:bg-zinc-50";
+
+  // --------------------------------------------------
+  // FORM STATE MANAGEMENT
+  // --------------------------------------------------
+
   function releaseForm() {
     submitting.current = false;
-
     setLoading(false);
+    setVerifying(false);
   }
 
-  async function submit(
-    e: FormEvent<HTMLFormElement>
+  function resetSecurityCheck() {
+    setToken(null);
+
+    setResetKey(
+      (previous) => previous + 1
+    );
+  }
+
+  // --------------------------------------------------
+  // CHECKOUT SUBMISSION
+  // --------------------------------------------------
+
+  async function handleSubmit(
+    event: FormEvent<HTMLFormElement>
   ) {
-    e.preventDefault();
+    event.preventDefault();
 
     if (submitting.current) {
       return;
     }
 
+    // Never create another order after
+    // receiving a valid private order URL.
+
     if (orderUrl) {
       window.location.assign(orderUrl);
+      return;
+    }
+
+    setError("");
+
+    if (!available) {
+      setError(
+        "Online checkout is not available for this billing country."
+      );
 
       return;
     }
 
+    // --------------------------------------------------
+    // CUSTOMER NAME
+    // --------------------------------------------------
+
+    const customerName = name
+      .normalize("NFC")
+      .trim()
+      .replace(/\s+/g, " ");
+
     if (
-      country === "IN" &&
+      !customerName ||
+      customerName.length > 100 ||
+      /[\u0000-\u001F\u007F-\u009F]/.test(name)
+    ) {
+      setError(
+        "Please enter your full name."
+      );
+
+      return;
+    }
+
+    // --------------------------------------------------
+    // WHATSAPP NUMBER
+    // --------------------------------------------------
+
+    const customerPhone =
+      phoneNumber.trim();
+
+    if (
+      !/^\+[0-9 ()-]+$/.test(
+        customerPhone
+      ) ||
+      customerPhone.length > 40
+    ) {
+      setError(
+        "Please enter your WhatsApp number with its international country code."
+      );
+
+      return;
+    }
+
+    // --------------------------------------------------
+    // OPTIONAL EMAIL
+    // --------------------------------------------------
+
+    const customerEmail = email
+      .trim()
+      .toLowerCase();
+
+    if (
+      customerEmail &&
+      (
+        customerEmail.length > 254 ||
+        !EMAIL_RE.test(customerEmail) ||
+        /[\u0000-\u001F\u007F-\u009F]/.test(
+          customerEmail
+        ) ||
+        customerEmail.endsWith(
+          "@deleted.invalid"
+        )
+      )
+    ) {
+      setError(
+        "Please enter a valid email address or leave it empty."
+      );
+
+      return;
+    }
+
+    // --------------------------------------------------
+    // TERMS AND SECURITY VERIFICATION
+    // --------------------------------------------------
+
+    if (!agreed) {
+      setError(
+        "Please accept the terms before continuing."
+      );
+
+      return;
+    }
+
+    if (needsCheck && !token) {
+      setError(
+        "Please complete the security verification."
+      );
+
+      return;
+    }
+
+    // Only India requires the Razorpay
+    // browser checkout library.
+
+    if (
+      requiresRazorpay &&
       !isRazorpayReady()
     ) {
       setError(
-        "Payment checkout is not ready. Please refresh and try again."
+        "The payment service is not ready. Please refresh the page."
       );
 
       return;
@@ -102,46 +334,51 @@ export default function OrderForm({
     submitting.current = true;
 
     setLoading(true);
-    setError("");
+
+    let recoveryUrl = "";
 
     try {
-      const res = await fetch(
+      // --------------------------------------------------
+      // CREATE CHECKOUT
+      //
+      // The server independently selects
+      // the provider, currency and amount.
+      // --------------------------------------------------
+
+      const response = await fetch(
         "/api/checkout",
         {
           method: "POST",
 
           headers: {
-            "Content-Type": "application/json",
+            "Content-Type":
+              "application/json",
           },
 
           body: JSON.stringify({
-            name,
-            email,
+            name: customerName,
+            phoneNumber: customerPhone,
+            email: customerEmail,
             country,
+            paymentOption: "prepaid",
             agreed,
-            turnstileToken: token,
+            turnstileToken: token ?? "",
           }),
 
           cache: "no-store",
 
-          signal: AbortSignal.timeout(60000),
+          signal:
+            AbortSignal.timeout(60000),
         }
       );
 
-      const result = await res
-        .json()
-        .catch(() => null);
-
-      if (!res.ok) {
-        throw new Error(
-          result?.error ??
-            "Something went wrong."
-        );
-      }
+      const parsed: unknown =
+        await response.json();
 
       if (
-        !result ||
-        typeof result.url !== "string"
+        !parsed ||
+        typeof parsed !== "object" ||
+        Array.isArray(parsed)
       ) {
         throw new Error(
           "Invalid checkout response."
@@ -149,259 +386,513 @@ export default function OrderForm({
       }
 
       const data =
-        result as CheckoutResponse;
+        parsed as Record<string, unknown>;
 
-      const destination = new URL(
-        data.url,
-        window.location.origin
-      );
-
-      if (
-        destination.origin !==
-          window.location.origin ||
-        !/^\/order\/[A-Za-z0-9_-]{20,64}$/.test(
-          destination.pathname
-        )
-      ) {
+      if (!response.ok) {
         throw new Error(
-          "Invalid order redirect."
+          typeof data.error === "string"
+            ? data.error
+            : "Unable to start checkout."
         );
       }
 
+      // --------------------------------------------------
+      // VALIDATE PRIVATE ORDER ADDRESS
+      // --------------------------------------------------
+
+      recoveryUrl =
+        validateOrderUrl(data.url);
+
+      setOrderUrl(recoveryUrl);
+
+      // --------------------------------------------------
+      // VALIDATE COUNTRY AND PROVIDER
+      //
+      // Never redirect UAE customers
+      // to Razorpay or India customers
+      // to Stripe.
+      // --------------------------------------------------
+
+      if (
+        (isIndia &&
+          data.provider !== "razorpay" &&
+          data.provider !== "dev") ||
+        (isUAE &&
+          data.provider !== "stripe")
+      ) {
+        throw new Error(
+          "Unexpected payment provider."
+        );
+      }
+
+      // --------------------------------------------------
+      // LOCAL DEVELOPMENT CHECKOUT
+      // --------------------------------------------------
+
       if (data.provider === "dev") {
         window.location.assign(
-          destination.toString()
+          recoveryUrl
         );
 
         return;
       }
 
-      if (data.provider !== "razorpay") {
+      // --------------------------------------------------
+      // STRIPE CHECKOUT — UAE
+      // --------------------------------------------------
+
+      if (data.provider === "stripe") {
+        const checkoutUrl =
+          validateStripeCheckoutUrl(
+            data.checkoutUrl
+          );
+
+        // Redirect only to the validated
+        // Stripe-hosted checkout page.
+        //
+        // A redirect does not confirm payment.
+
+        window.location.assign(
+          checkoutUrl
+        );
+
+        return;
+      }
+
+      // --------------------------------------------------
+      // RAZORPAY CHECKOUT — INDIA
+      // --------------------------------------------------
+
+      if (
+        data.provider !== "razorpay"
+      ) {
         throw new Error(
           "Unsupported payment provider."
         );
       }
 
-      const existingOrderUrl =
-        destination.toString();
+      if (
+        typeof data.keyId !== "string" ||
+        typeof data.orderId !== "string" ||
+        typeof data.amount !== "number" ||
+        !Number.isSafeInteger(data.amount) ||
+        data.amount <= 0 ||
+        data.currency !== "INR" ||
+        typeof data.name !== "string" ||
+        (
+          data.email !== null &&
+          typeof data.email !== "string"
+        ) ||
+        (
+          data.phoneNumber !== null &&
+          typeof data.phoneNumber !== "string"
+        )
+      ) {
+        throw new Error(
+          "Invalid Razorpay checkout response."
+        );
+      }
 
-      setOrderUrl(existingOrderUrl);
+      const razorpayData: RazorpayCheckoutData = {
+        provider: "razorpay",
+        keyId: data.keyId,
+        orderId: data.orderId,
+        amount: data.amount,
+        currency: data.currency,
+        name: data.name,
+        email: data.email,
+        phoneNumber: data.phoneNumber,
+        url: recoveryUrl,
+      };
 
-      openRazorpayCheckout(data, {
-        onVerifying: () => {
-          setVerifying(true);
-          setError("");
-        },
+      openRazorpayCheckout(
+        razorpayData,
+        {
+          onVerifying: () => {
+            setVerifying(true);
+            setError("");
+          },
 
-        onFailure: () => {
-          setError(
-            "Payment was unsuccessful. You can retry inside the payment window."
-          );
-        },
+          onFailure: () => {
+            setError(
+              "Payment was not completed. You can retry inside the payment window."
+            );
+          },
 
-        onDismiss: () => {
-          window.location.assign(
-            existingOrderUrl
-          );
-        },
-      });
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Something went wrong."
+          onDismiss: () => {
+            window.location.assign(
+              recoveryUrl
+            );
+          },
+        }
       );
+    } catch (caught) {
+      // If a local order already exists,
+      // direct the customer to that order
+      // instead of creating another one.
+
+      if (recoveryUrl) {
+        setError(
+          "Your order has been created. Open your private order page to check your payment status."
+        );
+      } else {
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "Unable to start checkout. Please try again."
+        );
+      }
 
       releaseForm();
     } finally {
-      setToken(null);
-
-      setResetKey((k) => k + 1);
+      resetSecurityCheck();
     }
   }
 
+  // --------------------------------------------------
+  // UNSUPPORTED BILLING COUNTRY
+  // --------------------------------------------------
+
+  if (!available) {
+    return (
+      <section className="premium-card p-6">
+        <h2 className="text-xl font-bold text-zinc-900">
+          Online checkout unavailable
+        </h2>
+
+        <p className="mt-3 text-sm leading-relaxed text-zinc-600">
+          Online payment is currently
+          unavailable for this billing country.
+          Contact our team for assistance
+          with your resume requirements.
+        </p>
+
+        <a
+          href="/contact"
+          className="btn-primary mt-5 inline-flex"
+        >
+          Contact our team
+        </a>
+
+        <a
+          href="/pricing"
+          className="mt-4 block text-sm font-medium text-primary"
+        >
+          Back to pricing
+        </a>
+      </section>
+    );
+  }
+
+  // --------------------------------------------------
+  // CUSTOMER ORDER FORM
+  // --------------------------------------------------
+
   return (
     <>
-      {country === "IN" && (
+      {requiresRazorpay && (
         <Script
           src="https://checkout.razorpay.com/v1/checkout.js"
           strategy="afterInteractive"
-
           onReady={() => {
-            setRazorpayReady(true);
+            setRazorpayReady(
+              isRazorpayReady()
+            );
+
             setScriptFailed(false);
           }}
-
           onError={() => {
-            setScriptFailed(true);
             setRazorpayReady(false);
+            setScriptFailed(true);
           }}
         />
       )}
 
       <form
-        onSubmit={submit}
-        className="mt-8 space-y-4 text-left"
+        onSubmit={handleSubmit}
+        className="premium-card space-y-5 p-5 sm:p-7"
       >
-        <div className="rounded-xl border border-gray-200 bg-gray-50 p-5">
-          <p className="font-semibold">
-            Professional resume rewrite
-          </p>
+        {/* SERVICE AND PRICE */}
 
-          <p className="mt-1 text-3xl font-bold">
-            {priceText}
-          </p>
+        <section className="rounded-xl border border-indigo-100 bg-indigo-50 p-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-sm font-semibold text-indigo-900">
+                Prepaid resume service
+              </p>
 
-          <p className="mt-1 text-sm text-gray-600">
-            One-time payment. After paying, you
-            upload your resume and tell us the
-            job you want.
+              <p className="mt-1 text-xs text-indigo-700">
+                {isUAE
+                  ? "UAE · AED"
+                  : "India · INR"}
+              </p>
+            </div>
+
+            <p className="text-2xl font-extrabold text-indigo-900">
+              {priceText}
+            </p>
+          </div>
+
+          <p className="mt-3 text-sm leading-relaxed text-indigo-800">
+            Our executive will contact you
+            through WhatsApp after your
+            payment is confirmed.
           </p>
-        </div>
+        </section>
+
+        {/* CUSTOMER NAME */}
 
         <div>
           <label
-            htmlFor="name"
-            className="text-sm font-medium"
+            htmlFor="customer-name"
+            className="text-sm font-semibold text-zinc-800"
           >
-            Full name
+            Full name *
           </label>
 
           <input
-            id="name"
-            required
-            maxLength={100}
+            id="customer-name"
+            name="name"
+            type="text"
             autoComplete="name"
+            placeholder="Enter your full name"
             value={name}
-            disabled={
-              loading || Boolean(orderUrl)
+            onChange={(event) =>
+              setName(event.target.value)
             }
-            onChange={(e) =>
-              setName(e.target.value)
-            }
-            className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            maxLength={100}
+            disabled={locked}
+            required
+            className={inputClass}
           />
         </div>
+
+        {/* WHATSAPP NUMBER */}
 
         <div>
           <label
-            htmlFor="email"
-            className="text-sm font-medium"
+            htmlFor="customer-phone"
+            className="text-sm font-semibold text-zinc-800"
           >
-            Email address
+            WhatsApp number *
           </label>
 
           <input
-            id="email"
-            type="email"
+            id="customer-phone"
+            name="phoneNumber"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder={
+              isUAE
+                ? "+971 50 123 4567"
+                : "+91 98765 43210"
+            }
+            value={phoneNumber}
+            onChange={(event) =>
+              setPhoneNumber(
+                event.target.value
+              )
+            }
+            maxLength={40}
+            disabled={locked}
+            aria-describedby="phone-help"
             required
-            maxLength={254}
-            autoComplete="email"
-            value={email}
-            disabled={
-              loading || Boolean(orderUrl)
-            }
-            onChange={(e) =>
-              setEmail(e.target.value)
-            }
-            className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            className={inputClass}
           />
 
-          <p className="mt-1 text-xs text-gray-500">
-            Your receipt and your private order
-            link are sent here after payment
-            confirmation.
+          <p
+            id="phone-help"
+            className="mt-2 text-xs leading-relaxed text-zinc-500"
+          >
+            Include your international
+            country code, such as +91 for
+            India or +971 for UAE. Make sure
+            this number can receive WhatsApp
+            messages.
           </p>
         </div>
 
-        <label className="flex items-start gap-2 text-sm text-gray-700">
+        {/* OPTIONAL EMAIL */}
+
+        <div>
+          <label
+            htmlFor="customer-email"
+            className="text-sm font-semibold text-zinc-800"
+          >
+            Email address{" "}
+            <span className="font-normal text-zinc-500">
+              (optional)
+            </span>
+          </label>
+
           <input
-            type="checkbox"
-            required
-            checked={agreed}
-            disabled={
-              loading || Boolean(orderUrl)
+            id="customer-email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            placeholder="Enter your email address"
+            value={email}
+            onChange={(event) =>
+              setEmail(event.target.value)
             }
-            onChange={(e) =>
-              setAgreed(e.target.checked)
-            }
-            className="mt-1"
+            maxLength={254}
+            disabled={locked}
+            className={inputClass}
           />
 
-          <span>
-            I agree to the{" "}
+          <p className="mt-2 text-xs leading-relaxed text-zinc-500">
+            Email is optional. Our primary
+            communication channel for this
+            service is WhatsApp.
+          </p>
+        </div>
 
+        {/* SERVICE WORKFLOW */}
+
+        <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4">
+          <h3 className="text-sm font-semibold text-zinc-900">
+            What happens after payment?
+          </h3>
+
+          <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-zinc-600">
+            <li>
+              Receive your order reference.
+            </li>
+
+            <li>
+              Our executive contacts you
+              through WhatsApp.
+            </li>
+
+            <li>
+              Share your resume and job
+              requirements with our team.
+            </li>
+
+            <li>
+              Receive your completed resume
+              through WhatsApp.
+            </li>
+          </ol>
+        </div>
+
+        {/* TERMS ACCEPTANCE */}
+
+        <div className="flex items-start gap-3">
+          <input
+            id="customer-agreement"
+            type="checkbox"
+            checked={agreed}
+            onChange={(event) =>
+              setAgreed(
+                event.target.checked
+              )
+            }
+            disabled={locked}
+            required
+            className="mt-1 h-4 w-4 shrink-0 accent-indigo-600"
+          />
+
+          <label
+            htmlFor="customer-agreement"
+            className="text-xs leading-relaxed text-zinc-600"
+          >
+            I agree to the{" "}
             <a
               href="/terms"
               target="_blank"
               rel="noopener noreferrer"
-              className="underline"
+              className="font-semibold text-primary underline"
             >
-              Terms
+              Terms and Conditions
             </a>{" "}
+            and applicable refund
+            conditions. I understand that
+            Posting Global will contact me
+            through WhatsApp regarding
+            this order.
+          </label>
+        </div>
 
-            and the{" "}
+        {/* PRIVACY POLICY */}
 
-            <a
-              href="/refund-policy"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline"
-            >
-              Refund Policy
-            </a>.
-          </span>
-        </label>
+        <p className="text-xs leading-relaxed text-zinc-500">
+          Your information will be handled
+          according to our{" "}
+          <a
+            href="/privacy"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-primary underline"
+          >
+            Privacy Policy
+          </a>
+          .
+        </p>
 
-        {!orderUrl && (
+        {/* SECURITY VERIFICATION */}
+
+        {needsCheck && !orderUrl && (
           <Turnstile
-            onToken={setToken}
             resetKey={resetKey}
+            onToken={setToken}
           />
         )}
 
-        {scriptFailed && (
-          <p
+        {/* PAYMENT SCRIPT ERROR */}
+
+        {paymentScriptFailed && !orderUrl && (
+          <div
             role="alert"
-            className="text-sm text-red-600"
+            className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"
           >
-            Payment checkout could not load.
-            Please refresh the page.
-          </p>
+            Unable to load the payment
+            service. Please refresh this
+            page and try again.
+          </div>
         )}
+
+        {/* GENERAL ERROR */}
 
         {error && (
-          <p
+          <div
             role="alert"
-            className="text-sm text-red-600"
+            className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm leading-relaxed text-red-700"
           >
             {error}
-          </p>
+          </div>
         )}
 
+        {/* PAYMENT VERIFICATION */}
+
         {verifying && (
-          <p
+          <div
             role="status"
-            className="text-sm text-indigo-600"
+            className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800"
           >
-            Confirming your payment securely.
-            Please do not close this page.
-          </p>
+            Verifying your payment.
+            Please do not close this page
+            or make another payment.
+          </div>
         )}
+
+        {/* CHECKOUT BUTTON OR RECOVERY LINK */}
 
         {orderUrl ? (
           <div className="space-y-3">
             <a
               href={orderUrl}
-              className="block w-full rounded-lg bg-indigo-600 px-6 py-3 text-center font-semibold text-white"
+              className="btn-primary flex w-full justify-center"
             >
-              View existing order
+              Open my order
             </a>
 
-            <p className="text-xs text-gray-500">
-              Save your private order link.
-              You can use it to check your
-              payment status or retry payment.
+            <p className="text-xs leading-relaxed text-zinc-500">
+              Save your private order link
+              to check your payment status.
+              Do not share this link with
+              other people.
             </p>
           </div>
         ) : (
@@ -409,19 +900,30 @@ export default function OrderForm({
             type="submit"
             disabled={
               loading ||
-              (needsCheck && !token) ||
-              (
-                country === "IN" &&
-                !razorpayReady
-              )
+              verifying ||
+              !agreed ||
+              !paymentReady ||
+              paymentScriptFailed ||
+              (needsCheck && !token)
             }
-            className="w-full rounded-lg bg-indigo-600 px-6 py-3 font-semibold text-white disabled:opacity-50"
+            className="btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading
-              ? "Please wait..."
-              : "Pay " + priceText}
+              ? "Preparing payment..."
+              : !paymentReady
+                ? "Loading payment service..."
+                : `Proceed to payment — ${priceText}`}
           </button>
         )}
+
+        {/* PAYMENT PROVIDER INFORMATION */}
+
+        <p className="text-center text-xs leading-relaxed text-zinc-500">
+          Secure payment through{" "}
+          {isUAE ? "Stripe" : "Razorpay"}.
+          Payment card details are not
+          collected by this form.
+        </p>
       </form>
     </>
   );

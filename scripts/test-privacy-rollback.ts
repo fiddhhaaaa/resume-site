@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+
+import {
+  randomUUID,
+  createHash,
+} from "node:crypto";
 
 import { db } from "../src/lib/db";
 
@@ -7,41 +11,27 @@ import {
   deleteCustomerData,
 } from "../src/lib/privacy-delete";
 
+import {
+  previewCustomerData,
+  PrivacyPreviewError,
+} from "../src/lib/privacy-preview";
+
+import {
+  createPrivacyReviewToken,
+} from "../src/lib/privacy-review-token";
+
+import type {
+  PrivacyIdentifier,
+  PrivacySelection,
+  PrivacyDeletionRequest,
+} from "../src/lib/privacy-types";
+
+// --------------------------------------------------
+// DEVELOPMENT DATABASE SAFETY
+// --------------------------------------------------
+
 const DEVELOPMENT_HOST =
   "ep-lingering-unit-bbs5kwi8-pooler.c-15.us-east-1.aws.neon.tech";
-
-let passed = 0;
-
-const runId = randomUUID();
-
-const targetEmail =
-  "privacy-target-" +
-  runId +
-  "@example.invalid";
-
-const unrelatedEmail =
-  "privacy-unrelated-" +
-  runId +
-  "@example.invalid";
-
-const targetLeadId = randomUUID();
-const unrelatedLeadId = randomUUID();
-
-const targetOrderId = randomUUID();
-const unrelatedOrderId = randomUUID();
-
-const targetReportId = randomUUID();
-
-const functionName =
-  "privacy_test_" +
-  runId.replace(/-/g, "");
-
-const triggerName =
-  "privacy_trigger_" +
-  runId.replace(/-/g, "");
-
-let functionCreated = false;
-let triggerCreated = false;
 
 function verifyDevelopmentDatabase(): void {
   const value = process.env.DATABASE_URL;
@@ -62,33 +52,204 @@ function verifyDevelopmentDatabase(): void {
       "Safety check failed. Only the development database is permitted."
     );
   }
+
+  if (
+    process.env.VERCEL_ENV === "production"
+  ) {
+    throw new Error(
+      "Privacy tests cannot run in production."
+    );
+  }
+
+  if (
+    process.env.PRIVACY_DELETION_ENABLED !==
+    "false"
+  ) {
+    throw new Error(
+      "Set PRIVACY_DELETION_ENABLED=false before running this test."
+    );
+  }
+
+  if (
+    !/^[a-f0-9]{64}$/i.test(
+      process.env.PRIVACY_REVIEW_SECRET ?? ""
+    )
+  ) {
+    throw new Error(
+      "A valid privacy review secret is required."
+    );
+  }
 }
+
+// --------------------------------------------------
+// SYNTHETIC TEST IDENTIFIERS
+// --------------------------------------------------
+
+const runId = randomUUID();
+
+const safeRunId =
+  runId.replace(/-/g, "");
+
+const targetEmail =
+  `privacy-target-${runId}@example.invalid`;
+
+const unrelatedEmail =
+  `privacy-unrelated-${runId}@example.invalid`;
+
+const targetPhone =
+  "+12025550123";
+
+const targetLeadId = randomUUID();
+const unrelatedLeadId = randomUUID();
+
+const targetOrderId = randomUUID();
+const unrelatedOrderId = randomUUID();
+const sharedEmailOrderId = randomUUID();
+
+const targetReportId = randomUUID();
+const unrelatedReportId = randomUUID();
+
+const targetReportRequestId =
+  randomUUID();
+
+const targetServiceRequestId =
+  randomUUID();
+
+const targetOrderToken =
+  randomUUID();
+
+const targetDeliveryToken =
+  randomUUID();
+
+const exclusiveCacheKey =
+  "quality:" +
+  createHash("sha256")
+    .update(`privacy-test-exclusive-${safeRunId}`)
+    .digest("hex");
+
+const sharedCacheKey =
+  "relevance:" +
+  createHash("sha256")
+    .update(`privacy-test-shared-${safeRunId}`)
+    .digest("hex");
+
+const functionName =
+  `privacy_test_${safeRunId}`;
+
+const triggerName =
+  `privacy_trigger_${safeRunId}`;
+
+const emailIdentifier: PrivacyIdentifier = {
+  type: "email",
+  value: targetEmail,
+};
+
+const phoneIdentifier: PrivacyIdentifier = {
+  type: "phone",
+  value: targetPhone,
+};
+
+const completeSelection: PrivacySelection = {
+  leads: [targetLeadId],
+
+  orders: [targetOrderId],
+
+  reports: [targetReportId],
+
+  reportRequests: [
+    targetReportRequestId,
+  ],
+
+  serviceRequests: [
+    targetServiceRequestId,
+  ],
+};
+
+// --------------------------------------------------
+// TEST REPORTING
+// --------------------------------------------------
+
+let passed = 0;
 
 function pass(message: string): void {
   passed++;
 
-  console.log("PASS - " + message);
+  console.log(
+    "PASS - " + message
+  );
 }
+
+function emptySelection(): PrivacySelection {
+  return {
+    leads: [],
+    orders: [],
+    reports: [],
+    reportRequests: [],
+    serviceRequests: [],
+  };
+}
+
+async function expectPrivacyRejection(
+  operation: () => Promise<unknown>,
+  expectedCode?: string
+): Promise<void> {
+  await assert.rejects(
+    operation,
+
+    (error: unknown) => {
+      if (!(error instanceof PrivacyPreviewError)) {
+  console.error(
+    "\nUNEXPECTED PRIVACY BACKEND ERROR:"
+  );
+
+  console.error(error);
+
+  throw error;
+}
+
+      if (expectedCode) {
+        assert.equal(
+          error.code,
+          expectedCode
+        );
+      }
+
+      return true;
+    }
+  );
+}
+
+// --------------------------------------------------
+// MAIN TEST
+// --------------------------------------------------
 
 async function main(): Promise<void> {
   verifyDevelopmentDatabase();
 
+  pass(
+    "PR01 - Development database safety configuration verified"
+  );
+
   const sql = db();
 
-  console.log(
-    "\nPOSTING GLOBAL - PRIVACY ROLLBACK TEST"
-  );
+  let functionCreated = false;
+  let triggerCreated = false;
+  let fixturesCreated = false;
 
   console.log(
-    "Development database safety check passed."
+    "\nPOSTING GLOBAL - PRIVACY SECURITY AND ROLLBACK TEST\n"
   );
+
+  // ------------------------------------------------
+  // REMOVE SCOPED FAILURE TRIGGER
+  // ------------------------------------------------
 
   async function removeFailureTrigger() {
     if (triggerCreated) {
       await sql`
-        drop trigger if exists
+        DROP TRIGGER IF EXISTS
         ${sql(triggerName)}
-        on orders
+        ON public.leads
       `;
 
       triggerCreated = false;
@@ -96,86 +257,296 @@ async function main(): Promise<void> {
 
     if (functionCreated) {
       await sql`
-        drop function if exists
-        ${sql(functionName)}()
+        DROP FUNCTION IF EXISTS
+        public.${sql(functionName)}()
       `;
 
       functionCreated = false;
     }
   }
 
+  // ------------------------------------------------
+  // CAPTURE SYNTHETIC DATABASE STATE
+  // ------------------------------------------------
+
   async function snapshot() {
     const leads = await sql`
-      select to_jsonb(l) as data
-      from leads l
-      where id in (
+      SELECT to_jsonb(l) AS data
+      FROM public.leads l
+
+      WHERE id IN (
         ${targetLeadId},
         ${unrelatedLeadId}
       )
-      order by id
+
+      ORDER BY id
     `;
 
     const orders = await sql`
-      select to_jsonb(o) as data
-      from orders o
-      where id in (
+      SELECT to_jsonb(o) AS data
+      FROM public.orders o
+
+      WHERE id IN (
         ${targetOrderId},
-        ${unrelatedOrderId}
+        ${unrelatedOrderId},
+        ${sharedEmailOrderId}
       )
-      order by id
+
+      ORDER BY id
     `;
 
     const reports = await sql`
-      select to_jsonb(r) as data
-      from reports r
-      where id = ${targetReportId}
+      SELECT to_jsonb(r) AS data
+      FROM public.reports r
+
+      WHERE id IN (
+        ${targetReportId},
+        ${unrelatedReportId}
+      )
+
+      ORDER BY id
+    `;
+
+    const reportRequests = await sql`
+      SELECT to_jsonb(rr) AS data
+      FROM public.report_requests rr
+
+      WHERE id =
+        ${targetReportRequestId}
+    `;
+
+    const serviceRequests = await sql`
+      SELECT to_jsonb(sr) AS data
+      FROM public.service_requests sr
+
+      WHERE id =
+        ${targetServiceRequestId}
+    `;
+
+    const cacheEntries = await sql`
+      SELECT to_jsonb(sc) AS data
+      FROM public.scoring_cache sc
+
+      WHERE cache_key IN (
+        ${exclusiveCacheKey},
+        ${sharedCacheKey}
+      )
+
+      ORDER BY cache_key
+    `;
+
+    const cacheAssociations = await sql`
+      SELECT to_jsonb(scr) AS data
+      FROM public.scoring_cache_reports scr
+
+      WHERE cache_key IN (
+        ${exclusiveCacheKey},
+        ${sharedCacheKey}
+      )
+
+      ORDER BY cache_key, report_id
     `;
 
     return {
       leads,
       orders,
       reports,
+      reportRequests,
+      serviceRequests,
+      cacheEntries,
+      cacheAssociations,
     };
   }
 
+  // ------------------------------------------------
+  // BUILD VALID REVIEWED DELETION REQUEST
+  // ------------------------------------------------
+
+  async function createRequest(
+    selection: PrivacySelection =
+      completeSelection
+  ): Promise<PrivacyDeletionRequest> {
+    const preview =
+      await previewCustomerData(
+        emailIdentifier
+      );
+
+    const allowedKeys = new Set([
+      `lead:${targetLeadId}`,
+      `order:${targetOrderId}`,
+      `order:${sharedEmailOrderId}`,
+      `report:${targetReportId}`,
+      `report_request:${targetReportRequestId}`,
+      `service_request:${targetServiceRequestId}`,
+    ]);
+
+    // Abort if the preview contains
+    // any unexpected customer records.
+
+    for (const record of preview.records) {
+      assert.ok(
+        allowedKeys.has(
+          `${record.type}:${record.id}`
+        ),
+
+        "Unexpected record in synthetic customer preview."
+      );
+    }
+
+    return {
+      identifier: emailIdentifier,
+
+      selection,
+
+      reviewToken:
+        preview.reviewToken,
+
+      confirmed: true,
+    };
+  }
+
+  // ------------------------------------------------
+  // TEST EXECUTION
+  // ------------------------------------------------
+
   try {
-    await sql.begin(async (transaction) => {
-      await transaction`
-        insert into leads (
+    // ----------------------------------------------
+    // VERIFY IDENTIFIERS ARE UNUSED
+    // ----------------------------------------------
+
+    const emailPreview =
+      await previewCustomerData(
+        emailIdentifier
+      );
+
+    const phonePreview =
+      await previewCustomerData(
+        phoneIdentifier
+      );
+
+    assert.equal(
+      emailPreview.records.length,
+      0,
+
+      "Synthetic email is already associated with records."
+    );
+
+    assert.equal(
+      phonePreview.records.length,
+      0,
+
+      "Synthetic phone is already associated with records. Test aborted."
+    );
+
+    // ----------------------------------------------
+    // CREATE SYNTHETIC FIXTURES
+    // ----------------------------------------------
+
+    await sql.begin(async (tx) => {
+      await tx`
+        INSERT INTO public.leads (
           id,
+          name,
           email,
+          phone_number,
           country,
           level,
           consent_marketing
         )
-        values
-        (
+
+        VALUES (
           ${targetLeadId},
+          'Synthetic Privacy Target',
           ${targetEmail},
+          ${targetPhone},
           'IN',
           'experienced',
           false
         ),
         (
           ${unrelatedLeadId},
+          'Synthetic Unrelated Customer',
           ${unrelatedEmail},
+          NULL,
           'IN',
           'experienced',
           false
         )
       `;
 
-      await transaction`
-        insert into orders (
+      await tx`
+        INSERT INTO public.reports (
+          id,
+          claim_id,
+          token,
+          lead_id,
+          result,
+          meta,
+          expires_at
+        )
+
+        VALUES (
+          ${targetReportId},
+          ${randomUUID()},
+          ${randomUUID()},
+          ${targetLeadId},
+          ${tx.json({ synthetic: true })},
+          ${tx.json({ synthetic: true })},
+          now() + interval '1 day'
+        ),
+        (
+          ${unrelatedReportId},
+          ${randomUUID()},
+          ${randomUUID()},
+          ${unrelatedLeadId},
+          ${tx.json({ synthetic: true })},
+          ${tx.json({ synthetic: true })},
+          now() + interval '1 day'
+        )
+      `;
+
+      await tx`
+        INSERT INTO public.report_requests (
+          id,
+          report_id,
+          lead_id,
+          billing_country,
+          status
+        )
+
+        VALUES (
+          ${targetReportRequestId},
+          ${targetReportId},
+          ${targetLeadId},
+          'IN',
+          'report_sent'
+        )
+      `;
+
+      await tx`
+        INSERT INTO public.orders (
           id,
           token,
           name,
           email,
+          phone_number,
+          lead_id,
+          report_id,
+          report_request_id,
           country,
           currency,
           amount,
           provider,
+          provider_order_id,
+          provider_ref,
           status,
+          paid_at,
+          submitted_at,
+          delivered_at,
+          terms_accepted_at,
+          phone_verified_at,
+          whatsapp_contacted_at,
+          whatsapp_delivered_at,
           details,
           resume_name,
           resume_type,
@@ -185,207 +556,799 @@ async function main(): Promise<void> {
           delivery_data,
           delivery_token
         )
-        values
-        (
+
+        VALUES (
           ${targetOrderId},
-          ${randomUUID()},
+          ${targetOrderToken},
           'Synthetic Privacy Target',
           ${targetEmail},
+          ${targetPhone},
+          ${targetLeadId},
+          ${targetReportId},
+          ${targetReportRequestId},
           'IN',
           'INR',
-          100,
+          60000,
           'razorpay',
+          ${`order_test_${safeRunId}`},
+          ${`pay_test_${safeRunId}`},
           'delivered',
-          ${transaction.json({
+          now(),
+          now(),
+          now(),
+          now(),
+          now(),
+          now(),
+          now(),
+          ${tx.json({
             synthetic: true,
+            jobTitle: "Synthetic test",
           })},
           'synthetic-resume.pdf',
           'application/pdf',
-          ${Buffer.from("synthetic resume")},
+          ${Buffer.from("%PDF-synthetic resume")},
           'synthetic-delivery.pdf',
           'application/pdf',
-          ${Buffer.from("synthetic delivery")},
-          ${randomUUID()}
-        ),
-        (
+          ${Buffer.from("%PDF-synthetic delivery")},
+          ${targetDeliveryToken}
+        )
+      `;
+
+      // Independent order belonging to
+      // a different synthetic customer.
+
+      await tx`
+        INSERT INTO public.orders (
+          id,
+          token,
+          name,
+          email,
+          lead_id,
+          country,
+          currency,
+          amount,
+          provider,
+          status
+        )
+
+        VALUES (
           ${unrelatedOrderId},
           ${randomUUID()},
           'Synthetic Unrelated Customer',
           ${unrelatedEmail},
+          ${unrelatedLeadId},
           'IN',
           'INR',
-          100,
+          60000,
           'razorpay',
-          'delivered',
-          ${transaction.json({
-            synthetic: true,
-          })},
-          'unrelated-resume.pdf',
-          'application/pdf',
-          ${Buffer.from("unrelated resume")},
-          'unrelated-delivery.pdf',
-          'application/pdf',
-          ${Buffer.from("unrelated delivery")},
-          ${randomUUID()}
+          'pending'
         )
       `;
 
-      await transaction`
-        insert into reports (
+      // Same email, different independent
+      // record. It must remain untouched
+      // unless explicitly selected.
+
+      await tx`
+        INSERT INTO public.orders (
           id,
-          claim_id,
           token,
+          name,
+          email,
+          country,
+          currency,
+          amount,
+          provider,
+          status
+        )
+
+        VALUES (
+          ${sharedEmailOrderId},
+          ${randomUUID()},
+          'Synthetic Shared Email Customer',
+          ${targetEmail},
+          'IN',
+          'INR',
+          60000,
+          'razorpay',
+          'pending'
+        )
+      `;
+
+      await tx`
+        INSERT INTO public.service_requests (
+          id,
           lead_id,
-          result,
-          meta,
+          report_id,
+          report_request_id,
+          name,
+          email,
+          phone_number,
+          country,
+          currency,
+          amount,
+          payment_option,
+          status,
+          source
+        )
+
+        VALUES (
+          ${targetServiceRequestId},
+          ${targetLeadId},
+          ${targetReportId},
+          ${targetReportRequestId},
+          'Synthetic Privacy Target',
+          ${targetEmail},
+          ${targetPhone},
+          'IN',
+          'INR',
+          70000,
+          'pay_after',
+          'requested',
+          'free_ats'
+        )
+      `;
+
+      // Synthetic cache fixtures.
+      // The privacy operation only needs
+      // their keys and report associations.
+
+      await tx`
+        INSERT INTO public.scoring_cache (
+          cache_key,
+          cache_kind,
+          payload,
           expires_at
         )
-        values (
-          ${targetReportId},
-          ${randomUUID()},
-          ${randomUUID()},
-          ${targetLeadId},
-          ${transaction.json({
-            synthetic: true,
-          })},
-          ${transaction.json({
-            synthetic: true,
-          })},
+
+        VALUES (
+          ${exclusiveCacheKey},
+          'quality',
+          ${tx.json({ synthetic: true })},
           now() + interval '1 day'
+        ),
+        (
+          ${sharedCacheKey},
+          'relevance',
+          ${tx.json({ synthetic: true })},
+          now() + interval '1 day'
+        )
+      `;
+
+      await tx`
+        INSERT INTO public.scoring_cache_reports (
+          report_id,
+          cache_key
+        )
+
+        VALUES (
+          ${targetReportId},
+          ${exclusiveCacheKey}
+        ),
+        (
+          ${targetReportId},
+          ${sharedCacheKey}
+        ),
+        (
+          ${unrelatedReportId},
+          ${sharedCacheKey}
         )
       `;
     });
 
+    fixturesCreated = true;
+
     const before = await snapshot();
 
     assert.equal(before.leads.length, 2);
-    assert.equal(before.orders.length, 2);
-    assert.equal(before.reports.length, 1);
+    assert.equal(before.orders.length, 3);
+    assert.equal(before.reports.length, 2);
+    assert.equal(before.reportRequests.length, 1);
+    assert.equal(before.serviceRequests.length, 1);
+    assert.equal(before.cacheEntries.length, 2);
+    assert.equal(before.cacheAssociations.length, 3);
 
-    pass("PR01 - Synthetic records created");
+    pass(
+      "PR02 - Synthetic customer records and cache fixtures created"
+    );
 
-    // All identifiers and the target UUID below
-    // are generated locally by randomUUID().
-    // No user input is included in this DDL.
+    // ----------------------------------------------
+    // EMAIL PREVIEW
+    // ----------------------------------------------
 
-    const createFunction =
-      "create function " +
-      functionName +
-      "() returns trigger " +
-      "language plpgsql as $$ " +
-      "begin " +
-      "if OLD.id = '" +
-      targetOrderId +
-      "'::uuid then " +
-      "raise exception " +
-      "'PRIVACY_TEST_INJECTED_FAILURE'; " +
-      "end if; " +
-      "return NEW; " +
-      "end; $$";
+    const preview =
+      await previewCustomerData(
+        emailIdentifier
+      );
 
-    await sql.unsafe(createFunction);
+    assert.equal(
+      preview.records.length,
+      6
+    );
+
+    assert.equal(preview.counts.leads, 1);
+    assert.equal(preview.counts.orders, 2);
+    assert.equal(preview.counts.reports, 1);
+    assert.equal(preview.counts.reportRequests, 1);
+    assert.equal(preview.counts.serviceRequests, 1);
+    assert.equal(preview.counts.cacheEntries, 2);
+    assert.equal(preview.counts.sharedCacheEntries, 1);
+
+    assert.ok(
+      preview.records.some(
+        (record) =>
+          record.id === targetLeadId &&
+          record.matchType === "direct"
+      )
+    );
+
+    assert.ok(
+      preview.records.some(
+        (record) =>
+          record.id === targetReportId &&
+          record.matchType === "linked"
+      )
+    );
+
+    assert.ok(
+      !preview.records.some(
+        (record) =>
+          record.id === unrelatedLeadId ||
+          record.id === unrelatedOrderId ||
+          record.id === unrelatedReportId
+      )
+    );
+
+    pass(
+      "PR03 - Email preview returns correct direct and linked records"
+    );
+
+    // ----------------------------------------------
+    // PHONE PREVIEW
+    // ----------------------------------------------
+
+    const phoneReview =
+      await previewCustomerData(
+        phoneIdentifier
+      );
+
+    assert.equal(
+      phoneReview.records.length,
+      5
+    );
+
+    assert.ok(
+      phoneReview.records.some(
+        (record) =>
+          record.id === targetLeadId &&
+          record.matchType === "direct"
+      )
+    );
+
+    assert.ok(
+      !phoneReview.records.some(
+        (record) =>
+          record.id === sharedEmailOrderId
+      )
+    );
+
+    pass(
+      "PR04 - Phone preview identifies the correct records"
+    );
+
+    // ----------------------------------------------
+    // PREVIEW MUST NOT MODIFY CUSTOMER DATA
+    // ----------------------------------------------
+
+    assert.deepEqual(
+      await snapshot(),
+      before
+    );
+
+    pass(
+      "PR05 - Preview leaves customer records unchanged"
+    );
+
+    const request =
+      await createRequest();
+
+    // ----------------------------------------------
+    // IDENTIFIER-ONLY DELETION
+    // ----------------------------------------------
+
+    await expectPrivacyRejection(
+      () => deleteCustomerData(targetEmail)
+    );
+
+    pass(
+      "PR06 - Identifier-only deletion rejected"
+    );
+
+    // ----------------------------------------------
+    // MISSING CONFIRMATION
+    // ----------------------------------------------
+
+    await expectPrivacyRejection(
+      () =>
+        deleteCustomerData({
+          ...request,
+          confirmed: false,
+        })
+    );
+
+    pass(
+      "PR07 - Missing confirmation rejected"
+    );
+
+    // ----------------------------------------------
+    // INVALID REVIEW TOKEN
+    // ----------------------------------------------
+
+    await expectPrivacyRejection(
+      () =>
+        deleteCustomerData({
+          ...request,
+          reviewToken: "invalid-review-token",
+        }),
+
+      "STALE_OR_INVALID_PREVIEW"
+    );
+
+    pass(
+      "PR08 - Invalid review token rejected"
+    );
+
+    // ----------------------------------------------
+    // EXPIRED REVIEW TOKEN
+    // ----------------------------------------------
+
+    const originalNow = Date.now;
+
+    let expiredToken: string;
+
+    // Reuse the actual snapshot hash from
+    // the signed review token.
+    //
+    // This is test-only token generation.
+    // No production verification is bypassed.
+
+    const encodedPayload =
+      request.reviewToken.split(".")[0];
+
+    const tokenPayload = JSON.parse(
+      Buffer.from(
+        encodedPayload,
+        "base64url"
+      ).toString("utf8")
+    ) as {
+      snapshotHash: string;
+    };
+
+    assert.match(
+      tokenPayload.snapshotHash,
+      /^[a-f0-9]{64}$/
+    );
+
+    try {
+      Date.now = () =>
+        originalNow() -
+        11 * 60 * 1000;
+
+      expiredToken =
+        createPrivacyReviewToken(
+          emailIdentifier,
+          tokenPayload.snapshotHash
+        ).reviewToken;
+    } finally {
+      Date.now = originalNow;
+    }
+
+    await expectPrivacyRejection(
+      () =>
+        deleteCustomerData({
+          ...request,
+          reviewToken: expiredToken,
+        }),
+
+      "STALE_OR_INVALID_PREVIEW"
+    );
+
+    pass(
+      "PR09 - Expired signed review token rejected"
+    );
+
+    // ----------------------------------------------
+    // EMPTY SELECTION
+    // ----------------------------------------------
+
+    await expectPrivacyRejection(
+      () =>
+        deleteCustomerData({
+          ...request,
+          selection: emptySelection(),
+        })
+    );
+
+    pass(
+      "PR10 - Empty selection rejected"
+    );
+
+    // ----------------------------------------------
+    // DUPLICATE RECORD IDS
+    // ----------------------------------------------
+
+    await expectPrivacyRejection(
+      () =>
+        deleteCustomerData({
+          ...request,
+
+          selection: {
+            ...completeSelection,
+
+            leads: [
+              targetLeadId,
+              targetLeadId,
+            ],
+          },
+        })
+    );
+
+    pass(
+      "PR11 - Duplicate record IDs rejected"
+    );
+
+    // ----------------------------------------------
+    // RECORD OUTSIDE PREVIEW
+    // ----------------------------------------------
+
+    await expectPrivacyRejection(
+      () =>
+        deleteCustomerData({
+          ...request,
+
+          selection: {
+            ...completeSelection,
+
+            orders: [
+              targetOrderId,
+              unrelatedOrderId,
+            ],
+          },
+        })
+    );
+
+    pass(
+      "PR12 - Record outside preview rejected"
+    );
+
+    // ----------------------------------------------
+    // UNSELECTED DEPENDENT RECORDS
+    // ----------------------------------------------
+
+    await expectPrivacyRejection(
+      () =>
+        deleteCustomerData({
+          ...request,
+
+          selection: {
+            ...emptySelection(),
+
+            leads: [
+              targetLeadId,
+            ],
+          },
+        }),
+
+      "UNSELECTED_DEPENDENCIES"
+    );
+
+    pass(
+      "PR13 - Unselected dependent records protected"
+    );
+
+    // All rejected operations must leave
+    // every synthetic record unchanged.
+
+    assert.deepEqual(
+      await snapshot(),
+      before
+    );
+
+    // ----------------------------------------------
+    // STALE DATABASE SNAPSHOT
+    // ----------------------------------------------
+
+    await sql`
+      UPDATE public.leads
+
+      SET name =
+        'Synthetic Privacy Target Updated'
+
+      WHERE id = ${targetLeadId}
+    `;
+
+    const changedSnapshot =
+      await snapshot();
+
+    await expectPrivacyRejection(
+      () =>
+        deleteCustomerData(request),
+
+      "STALE_OR_INVALID_PREVIEW"
+    );
+
+    assert.deepEqual(
+      await snapshot(),
+      changedSnapshot
+    );
+
+    pass(
+      "PR14 - Changed database snapshot rejected"
+    );
+
+    // ----------------------------------------------
+    // SHARED CONTACT INFORMATION
+    // ----------------------------------------------
+
+    const freshPreview =
+      await previewCustomerData(
+        emailIdentifier
+      );
+
+    assert.ok(
+      freshPreview.records.some(
+        (record) =>
+          record.id === sharedEmailOrderId &&
+          record.matchType === "direct"
+      )
+    );
+
+    assert.ok(
+      !completeSelection.orders.includes(
+        sharedEmailOrderId
+      )
+    );
+
+    pass(
+      "PR15 - Shared-email record identified but excluded from selection"
+    );
+
+    // ----------------------------------------------
+    // INJECT A LATE TRANSACTION FAILURE
+    // ----------------------------------------------
+
+    const beforeFailure =
+      await snapshot();
+
+    // The trigger executes immediately
+    // before deleting the target lead.
+    //
+    // By this stage, earlier mutations
+    // must already have taken place.
+    //
+    // All interpolated DDL identifiers
+    // and values are locally generated
+    // synthetic UUIDs or cache keys.
+
+    await sql.unsafe(`
+      CREATE FUNCTION
+        public.${functionName}()
+
+      RETURNS trigger
+
+      LANGUAGE plpgsql
+
+      AS $$
+      BEGIN
+
+        IF OLD.id =
+          '${targetLeadId}'::uuid
+        THEN
+
+          IF EXISTS (
+            SELECT 1
+            FROM public.reports
+
+            WHERE id =
+              '${targetReportId}'::uuid
+          ) THEN
+            RAISE EXCEPTION
+              'PRIVACY_TEST_REPORT_NOT_DELETED';
+          END IF;
+
+          IF EXISTS (
+            SELECT 1
+            FROM public.report_requests
+
+            WHERE id =
+              '${targetReportRequestId}'::uuid
+          ) THEN
+            RAISE EXCEPTION
+              'PRIVACY_TEST_REPORT_REQUEST_NOT_DELETED';
+          END IF;
+
+          IF EXISTS (
+            SELECT 1
+            FROM public.service_requests
+
+            WHERE id =
+              '${targetServiceRequestId}'::uuid
+          ) THEN
+            RAISE EXCEPTION
+              'PRIVACY_TEST_SERVICE_REQUEST_NOT_DELETED';
+          END IF;
+
+          IF EXISTS (
+            SELECT 1
+            FROM public.scoring_cache
+
+            WHERE cache_key IN (
+              '${exclusiveCacheKey}',
+              '${sharedCacheKey}'
+            )
+          ) THEN
+            RAISE EXCEPTION
+              'PRIVACY_TEST_CACHE_NOT_INVALIDATED';
+          END IF;
+
+          IF NOT EXISTS (
+            SELECT 1
+            FROM public.orders
+
+            WHERE id =
+              '${targetOrderId}'::uuid
+
+            AND email =
+              'deleted-${targetOrderId}@deleted.invalid'
+
+            AND resume_data IS NULL
+
+            AND delivery_data IS NULL
+
+            AND delivery_token IS NULL
+          ) THEN
+            RAISE EXCEPTION
+              'PRIVACY_TEST_ORDER_NOT_ANONYMIZED';
+          END IF;
+
+          RAISE EXCEPTION
+            'PRIVACY_TEST_INJECTED_LATE_FAILURE';
+
+        END IF;
+
+        RETURN OLD;
+
+      END;
+      $$;
+    `);
 
     functionCreated = true;
 
-    const createTrigger =
-      "create trigger " +
-      triggerName +
-      " before update on orders " +
-      "for each row execute function " +
-      functionName +
-      "()";
+    await sql.unsafe(`
+      CREATE TRIGGER ${triggerName}
 
-    await sql.unsafe(createTrigger);
+      BEFORE DELETE
+
+      ON public.leads
+
+      FOR EACH ROW
+
+      EXECUTE FUNCTION
+        public.${functionName}();
+    `);
 
     triggerCreated = true;
 
-    pass("PR02 - Scoped failure trigger installed");
+    const rollbackRequest =
+      await createRequest();
 
     await assert.rejects(
-      () => deleteCustomerData(targetEmail),
+      () =>
+        deleteCustomerData(
+          rollbackRequest
+        ),
 
-      /PRIVACY_TEST_INJECTED_FAILURE/
+      /PRIVACY_TEST_INJECTED_LATE_FAILURE/
     );
 
-    pass("PR03 - Application transaction failed as intended");
+    pass(
+      "PR16 - Late transaction failure injected after earlier mutations"
+    );
 
-    const afterFailure = await snapshot();
+    // ----------------------------------------------
+    // VERIFY COMPLETE TRANSACTION ROLLBACK
+    // ----------------------------------------------
 
     assert.deepEqual(
-      afterFailure.leads,
-      before.leads
+      await snapshot(),
+      beforeFailure
     );
 
-    pass("PR04 - Lead deletion rolled back");
-
-    assert.deepEqual(
-      afterFailure.reports,
-      before.reports
+    pass(
+      "PR17 - Orders, leads, reports, requests and cache fully restored"
     );
-
-    pass("PR05 - Report cascade deletion rolled back");
-
-    assert.deepEqual(
-      afterFailure.orders,
-      before.orders
-    );
-
-    pass("PR06 - Order data preserved after failure");
 
     await removeFailureTrigger();
 
-    pass("PR07 - Failure trigger removed");
+    // ----------------------------------------------
+    // SUCCESSFUL CONFIRMED DELETION
+    // ----------------------------------------------
+
+    const successRequest =
+      await createRequest();
 
     const result =
-      await deleteCustomerData(targetEmail);
+      await deleteCustomerData(
+        successRequest
+      );
 
-    assert.equal(result.leads, 1);
-    assert.equal(result.orders, 1);
+    assert.deepEqual(result, {
+      leads: 1,
+      orders: 1,
+      reports: 1,
+      reportRequests: 1,
+      serviceRequests: 1,
+      cacheEntries: 2,
+    });
 
-    pass("PR08 - Application deletion succeeds");
+    const afterSuccess =
+      await snapshot();
 
-    const targetLeads = await sql`
-      select id
-      from leads
-      where id = ${targetLeadId}
-    `;
+    assert.ok(
+      !afterSuccess.leads.some(
+        (row) =>
+          row.data.id === targetLeadId
+      )
+    );
 
-    assert.equal(targetLeads.length, 0);
+    assert.ok(
+      !afterSuccess.reports.some(
+        (row) =>
+          row.data.id === targetReportId
+      )
+    );
 
-    pass("PR09 - Target lead deleted");
+    pass(
+      "PR18 - Confirmed selected deletion succeeds"
+    );
 
-    const targetReports = await sql`
-      select id
-      from reports
-      where id = ${targetReportId}
-    `;
+    // ----------------------------------------------
+    // VERIFY ORDER PERSONAL INFORMATION
+    // ----------------------------------------------
 
-    assert.equal(targetReports.length, 0);
+    const originalOrder =
+      beforeFailure.orders.find(
+        (row) =>
+          row.data.id === targetOrderId
+      )?.data;
 
-    pass("PR10 - Associated report deleted");
+    const order =
+      afterSuccess.orders.find(
+        (row) =>
+          row.data.id === targetOrderId
+      )?.data;
 
-    const targetOrders = await sql`
-      select *
-      from orders
-      where id = ${targetOrderId}
-    `;
+    assert.ok(originalOrder);
+    assert.ok(order);
 
-    assert.equal(targetOrders.length, 1);
-
-    const order = targetOrders[0];
-
-    assert.equal(order.name, "Deleted");
+    assert.equal(
+      order.name,
+      "Deleted"
+    );
 
     assert.equal(
       order.email,
-      "deleted-" +
-      targetOrderId +
-      "@deleted.invalid"
+      `deleted-${targetOrderId}@deleted.invalid`
     );
 
-    pass("PR11 - Order identity anonymized");
-
     const clearedFields = [
+      "phone_number",
+      "phone_verified_at",
+      "whatsapp_contacted_at",
+      "whatsapp_delivered_at",
+      "lead_id",
+      "report_id",
+      "report_request_id",
       "details",
       "resume_name",
       "resume_type",
@@ -400,139 +1363,386 @@ async function main(): Promise<void> {
       assert.equal(
         order[field],
         null,
-        field + " was not cleared"
+
+        field + " was not cleared."
       );
     }
 
-    pass("PR12 - Private order content cleared");
+    pass(
+      "PR19 - Order personal information and files removed"
+    );
 
-    const originalOrder =
-      before.orders.find(
-        (row) =>
-          row.data.id === targetOrderId
-      )?.data;
-
-    assert.ok(originalOrder);
+    // ----------------------------------------------
+    // VERIFY FINANCIAL INFORMATION
+    // ----------------------------------------------
 
     const preservedFields = [
       "id",
-      "amount",
+      "public_reference",
+      "country",
       "currency",
+      "amount",
       "provider",
+      "provider_order_id",
       "provider_ref",
       "status",
+      "paid_at",
+      "submitted_at",
+      "delivered_at",
+      "created_at",
+      "terms_accepted_at",
+      "payment_option",
+      "source",
     ];
-
-    const currentOrder = await sql`
-      select to_jsonb(o) as data
-      from orders o
-      where id = ${targetOrderId}
-    `;
 
     for (const field of preservedFields) {
       assert.deepEqual(
-        currentOrder[0].data[field],
-        originalOrder[field]
+        order[field],
+        originalOrder[field],
+
+        field + " changed unexpectedly."
       );
     }
 
-    pass("PR13 - Financial records preserved");
+    pass(
+      "PR20 - Financial transaction information preserved"
+    );
 
-    const afterSuccess = await snapshot();
+    // ----------------------------------------------
+    // VERIFY ACCESS TOKEN REVOCATION
+    // ----------------------------------------------
+
+    assert.notEqual(
+      order.token,
+      targetOrderToken
+    );
+
+    assert.match(
+      order.token,
+      /^[A-Za-z0-9_-]{32}$/
+    );
+
+    assert.equal(
+      order.delivery_token,
+      null
+    );
+
+    const oldTokens = await sql`
+      SELECT id
+
+      FROM public.orders
+
+      WHERE token =
+        ${targetOrderToken}
+
+      OR delivery_token =
+        ${targetDeliveryToken}
+    `;
+
+    assert.equal(
+      oldTokens.length,
+      0
+    );
+
+    pass(
+      "PR21 - Previous private order and delivery tokens revoked"
+    );
+
+    // ----------------------------------------------
+    // VERIFY REPORT REQUEST DELETION
+    // ----------------------------------------------
+
+    assert.equal(
+      afterSuccess.reportRequests.length,
+      0
+    );
+
+    pass(
+      "PR22 - Selected report request deleted"
+    );
+
+    // ----------------------------------------------
+    // VERIFY SERVICE REQUEST DELETION
+    // ----------------------------------------------
+
+    assert.equal(
+      afterSuccess.serviceRequests.length,
+      0
+    );
+
+    pass(
+      "PR23 - Selected service request deleted"
+    );
+
+    // ----------------------------------------------
+    // VERIFY CACHE INVALIDATION
+    // ----------------------------------------------
+
+    assert.equal(
+      afterSuccess.cacheEntries.length,
+      0
+    );
+
+    assert.equal(
+      afterSuccess.cacheAssociations.length,
+      0
+    );
+
+    pass(
+      "PR24 - Exclusive and shared scoring cache entries invalidated"
+    );
+
+    // ----------------------------------------------
+    // VERIFY UNRELATED RECORD PRESERVATION
+    // ----------------------------------------------
 
     assert.deepEqual(
       afterSuccess.leads.find(
         (row) =>
           row.data.id === unrelatedLeadId
       ),
-      before.leads.find(
+
+      beforeFailure.leads.find(
         (row) =>
           row.data.id === unrelatedLeadId
       )
     );
 
     assert.deepEqual(
-      afterSuccess.orders.find(
+      afterSuccess.reports.find(
         (row) =>
-          row.data.id === unrelatedOrderId
+          row.data.id === unrelatedReportId
       ),
-      before.orders.find(
+
+      beforeFailure.reports.find(
         (row) =>
-          row.data.id === unrelatedOrderId
+          row.data.id === unrelatedReportId
       )
     );
 
-    pass("PR14 - Unrelated records unaffected");
+    for (const id of [
+      unrelatedOrderId,
+      sharedEmailOrderId,
+    ]) {
+      assert.deepEqual(
+        afterSuccess.orders.find(
+          (row) =>
+            row.data.id === id
+        ),
 
-    const repeated =
-      await deleteCustomerData(targetEmail);
+        beforeFailure.orders.find(
+          (row) =>
+            row.data.id === id
+        )
+      );
+    }
 
-    assert.equal(repeated.leads, 0);
-    assert.equal(repeated.orders, 0);
+    const remainingPreview =
+      await previewCustomerData(
+        emailIdentifier
+      );
 
-    pass("PR15 - Repeated deletion is safe");
+    assert.equal(
+      remainingPreview.records.length,
+      1
+    );
+
+    assert.equal(
+      remainingPreview.records[0].id,
+      sharedEmailOrderId
+    );
+
+    pass(
+      "PR25 - Unrelated reports and unselected shared-email orders preserved"
+    );
+
+    // ----------------------------------------------
+    // VERIFY REVIEW TOKEN REUSE REJECTION
+    // ----------------------------------------------
+
+    await expectPrivacyRejection(
+      () =>
+        deleteCustomerData(
+          successRequest
+        ),
+
+      "STALE_OR_INVALID_PREVIEW"
+    );
+
+    assert.deepEqual(
+      await snapshot(),
+      afterSuccess
+    );
+
+    pass(
+      "PR26 - Reused review token rejected without additional changes"
+    );
 
   } finally {
+    // ----------------------------------------------
+    // CLEANUP SYNTHETIC TEST DATA
+    // ----------------------------------------------
+
     try {
       await removeFailureTrigger();
 
-      await sql`
-        delete from reports
-        where id = ${targetReportId}
-      `;
+      if (fixturesCreated) {
+        await sql.begin(async (tx) => {
+          await tx`
+            DELETE FROM
+              public.scoring_cache_reports
 
-      await sql`
-        delete from orders
-        where id in (
-          ${targetOrderId},
-          ${unrelatedOrderId}
-        )
-      `;
+            WHERE cache_key IN (
+              ${exclusiveCacheKey},
+              ${sharedCacheKey}
+            )
+          `;
 
-      await sql`
-        delete from leads
-        where id in (
-          ${targetLeadId},
-          ${unrelatedLeadId}
-        )
-      `;
+          await tx`
+            DELETE FROM public.scoring_cache
 
-      const remaining = await snapshot();
+            WHERE cache_key IN (
+              ${exclusiveCacheKey},
+              ${sharedCacheKey}
+            )
+          `;
 
-      assert.equal(remaining.leads.length, 0);
-      assert.equal(remaining.orders.length, 0);
-      assert.equal(remaining.reports.length, 0);
+          await tx`
+            DELETE FROM public.service_requests
 
-      pass("PR16 - Synthetic records cleaned up");
+            WHERE id =
+              ${targetServiceRequestId}
+          `;
 
+          await tx`
+            DELETE FROM public.orders
+
+            WHERE id IN (
+              ${targetOrderId},
+              ${unrelatedOrderId},
+              ${sharedEmailOrderId}
+            )
+          `;
+
+          await tx`
+            DELETE FROM public.report_requests
+
+            WHERE id =
+              ${targetReportRequestId}
+          `;
+
+          await tx`
+            DELETE FROM public.reports
+
+            WHERE id IN (
+              ${targetReportId},
+              ${unrelatedReportId}
+            )
+          `;
+
+          await tx`
+            DELETE FROM public.leads
+
+            WHERE id IN (
+              ${targetLeadId},
+              ${unrelatedLeadId}
+            )
+          `;
+        });
+
+        const remaining =
+          await snapshot();
+
+        assert.equal(
+          remaining.leads.length,
+          0
+        );
+
+        assert.equal(
+          remaining.orders.length,
+          0
+        );
+
+        assert.equal(
+          remaining.reports.length,
+          0
+        );
+
+        assert.equal(
+          remaining.reportRequests.length,
+          0
+        );
+
+        assert.equal(
+          remaining.serviceRequests.length,
+          0
+        );
+
+        assert.equal(
+          remaining.cacheEntries.length,
+          0
+        );
+
+        assert.equal(
+          remaining.cacheAssociations.length,
+          0
+        );
+
+        pass(
+          "PR27 - Synthetic test records cleaned up"
+        );
+      }
     } finally {
       await sql.end();
     }
   }
+
+  // ------------------------------------------------
+  // FINAL TEST SUMMARY
+  // ------------------------------------------------
+
+  assert.equal(passed, 27);
 
   console.log(
     "\n========================================"
   );
 
   console.log(
-    "PRIVACY ROLLBACK TEST SUMMARY"
+    "PRIVACY SECURITY AND ROLLBACK SUMMARY"
   );
 
-  console.log("Total: 16");
+  console.log("Total: 27");
   console.log("Passed: " + passed);
   console.log("Failed: 0");
   console.log("Status: SUCCESS");
 
   console.log(
-    "========================================"
+    "========================================\n"
   );
 }
 
-main().catch((error) => {
-  console.error(error);
+// --------------------------------------------------
+// ENTRY POINT
+// --------------------------------------------------
+
+main().catch((error: unknown) => {
+  const message =
+    error instanceof Error
+      ? error.message
+      : "Unknown test failure.";
 
   console.error(
-    "Privacy rollback test failed."
+    "\nPrivacy security test failed."
+  );
+
+  console.error(message);
+
+  console.error(
+    "Completed checks: " + passed + "/27"
+  );
+
+  console.error(
+    "Do not enable privacy deletion."
   );
 
   process.exitCode = 1;

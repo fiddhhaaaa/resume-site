@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useRef } from "react";
@@ -9,11 +10,113 @@ import {
   type RazorpayCheckoutData,
 } from "@/lib/payments/razorpay-client";
 
+// --------------------------------------------------
+// COMPONENT TYPES
+// --------------------------------------------------
+
+type RecoveryProvider =
+  | "razorpay"
+  | "stripe";
+
+type PaymentRecoveryProps = {
+  token: string;
+
+  provider?: RecoveryProvider;
+
+  retryAvailable?: boolean;
+};
+
+// --------------------------------------------------
+// PROVIDER ENDPOINTS
+// --------------------------------------------------
+
+const RECOVERY_ENDPOINTS = {
+  razorpay: {
+    reconcile:
+      "/api/payments/razorpay/reconcile",
+
+    retry:
+      "/api/payments/razorpay/retry",
+  },
+
+  stripe: {
+    reconcile:
+      "/api/payments/stripe/reconcile",
+
+    retry:
+      "/api/payments/stripe/retry",
+  },
+} as const;
+
+const CONFIRMED_STATUSES = [
+  "paid",
+  "submitted",
+  "in_progress",
+  "delivered",
+];
+
+// --------------------------------------------------
+// CLIENT-SIDE STRIPE URL VALIDATION
+//
+// Do not import the server-only Stripe
+// checkout service into a client component.
+// --------------------------------------------------
+
+function isStripeHostedCheckoutUrl(
+  value: unknown
+): value is string {
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    value.length > 8192
+  ) {
+    return false;
+  }
+
+  try {
+    const url = new URL(value);
+
+    return (
+      url.protocol === "https:" &&
+      url.hostname === "checkout.stripe.com" &&
+      url.port === "" &&
+      url.username === "" &&
+      url.password === "" &&
+      url.pathname.startsWith("/c/pay/")
+    );
+  } catch {
+    return false;
+  }
+}
+
+// --------------------------------------------------
+// RESPONSE MESSAGE VALIDATION
+// --------------------------------------------------
+
+function safeMessage(
+  value: unknown,
+  fallback: string
+): string {
+  if (
+    typeof value !== "string" ||
+    value.trim().length === 0 ||
+    value.length > 500
+  ) {
+    return fallback;
+  }
+
+  return value;
+}
+
+// --------------------------------------------------
+// PAYMENT RECOVERY COMPONENT
+// --------------------------------------------------
+
 export default function PaymentRecovery({
   token,
-}: {
-  token: string;
-}) {
+  provider = "razorpay",
+  retryAvailable = false,
+}: PaymentRecoveryProps) {
   const router = useRouter();
 
   const [loading, setLoading] =
@@ -40,7 +143,25 @@ export default function PaymentRecovery({
   const [confirmed, setConfirmed] =
     useState(false);
 
+  const [retryBlocked, setRetryBlocked] =
+    useState(false);
+
   const busy = useRef(false);
+
+  const confirmedRef = useRef(false);
+
+  const isRazorpay =
+    provider === "razorpay";
+
+  const isStripe =
+    provider === "stripe";
+
+  const endpoints =
+    RECOVERY_ENDPOINTS[provider];
+
+  // --------------------------------------------------
+  // RELEASE ACTIVE OPERATION
+  // --------------------------------------------------
 
   function release() {
     busy.current = false;
@@ -50,8 +171,42 @@ export default function PaymentRecovery({
     setVerifying(false);
   }
 
+  // --------------------------------------------------
+  // HANDLE CONFIRMED PAYMENT
+  //
+  // Only call after receiving a successful
+  // server-authorized confirmation response.
+  // --------------------------------------------------
+
+  function handleConfirmedPayment() {
+    confirmedRef.current = true;
+
+    setConfirmed(true);
+
+    setRetryBlocked(true);
+
+    setError("");
+
+    setMessage(
+      "Payment confirmed successfully. Updating your order..."
+    );
+
+    router.refresh();
+  }
+
+  // --------------------------------------------------
+  // CHECK EXISTING PAYMENT STATUS
+  //
+  // Recovery remains independent of
+  // new checkout availability.
+  // --------------------------------------------------
+
   async function checkPayment() {
-    if (busy.current || confirmed) {
+    if (
+      busy.current ||
+      confirmedRef.current ||
+      !endpoints
+    ) {
       return;
     }
 
@@ -63,7 +218,7 @@ export default function PaymentRecovery({
 
     try {
       const response = await fetch(
-        "/api/payments/razorpay/reconcile",
+        endpoints.reconcile,
         {
           method: "POST",
 
@@ -75,6 +230,10 @@ export default function PaymentRecovery({
 
           cache: "no-store",
 
+          credentials: "same-origin",
+
+          redirect: "error",
+
           signal: AbortSignal.timeout(60000),
         }
       );
@@ -84,25 +243,55 @@ export default function PaymentRecovery({
         .catch(() => null);
 
       if (!response.ok) {
+        if (
+          response.status === 404 ||
+          response.status === 409
+        ) {
+          setRetryBlocked(true);
+        }
+
+        if (response.status === 503) {
+          router.refresh();
+        }
+
         throw new Error(
-          result?.error ??
+          safeMessage(
+            result?.error,
             "Unable to check payment status."
+          )
         );
       }
 
-      if (result?.verified === true) {
-        setConfirmed(true);
+      // ------------------------------------------------
+      // Confirmed payment.
+      // ------------------------------------------------
 
-        setMessage(
-          "Payment confirmed successfully. Updating your order..."
-        );
-
-        router.refresh();
+      if (
+        response.status === 200 &&
+        result?.verified === true &&
+        CONFIRMED_STATUSES.includes(
+          result.status
+        )
+      ) {
+        handleConfirmedPayment();
 
         return;
       }
 
-      if (result?.status === "pending") {
+      // ------------------------------------------------
+      // Payment has not been confirmed yet.
+      //
+      // A pending response does not authorize
+      // another payment attempt.
+      //
+      // The retry endpoint must independently
+      // verify whether retry is safe.
+      // ------------------------------------------------
+
+      if (
+        result?.status === "pending" &&
+        result?.verified !== true
+      ) {
         setMessage(
           "Your payment has not been confirmed yet. If money was deducted, please do not pay again."
         );
@@ -126,11 +315,27 @@ export default function PaymentRecovery({
     }
   }
 
+  // --------------------------------------------------
+  // RETRY EXISTING PAYMENT
+  //
+  // Client-side availability is an additional
+  // protection. The server-side retry API
+  // remains the authoritative security boundary.
+  // --------------------------------------------------
+
   async function retryPayment() {
     if (
+      !retryAvailable ||
+      retryBlocked ||
+      !endpoints
+    ) {
+      return;
+    }
+
+    if (
       busy.current ||
-      confirmed ||
-      !razorpayReady
+      confirmedRef.current ||
+      (isRazorpay && !razorpayReady)
     ) {
       return;
     }
@@ -143,7 +348,7 @@ export default function PaymentRecovery({
 
     try {
       const response = await fetch(
-        "/api/payments/razorpay/retry",
+        endpoints.retry,
         {
           method: "POST",
 
@@ -155,6 +360,10 @@ export default function PaymentRecovery({
 
           cache: "no-store",
 
+          credentials: "same-origin",
+
+          redirect: "error",
+
           signal: AbortSignal.timeout(60000),
         }
       );
@@ -163,41 +372,137 @@ export default function PaymentRecovery({
         .json()
         .catch(() => null);
 
+      // ------------------------------------------------
+      // Handle unavailable or unsafe retry.
+      // ------------------------------------------------
+
       if (!response.ok) {
+        if (
+          response.status === 404 ||
+          response.status === 409
+        ) {
+          setRetryBlocked(true);
+        }
+
+        if (response.status === 503) {
+          router.refresh();
+        }
+
         throw new Error(
-          result?.error ??
+          safeMessage(
+            result?.error,
             "Unable to retry payment."
+          )
         );
       }
 
-      if (result?.status === "paid") {
-        setConfirmed(true);
+      // ------------------------------------------------
+      // Existing payment already confirmed.
+      //
+      // Razorpay returns status "paid".
+      //
+      // Stripe returns verified: true with
+      // the current confirmed order status.
+      // ------------------------------------------------
 
-        setMessage(
-          "Your payment is already confirmed."
+      const razorpayConfirmed =
+        isRazorpay &&
+        result?.status === "paid";
+
+      const stripeConfirmed =
+        isStripe &&
+        result?.verified === true &&
+        CONFIRMED_STATUSES.includes(
+          result.status
         );
-
-        release();
-
-        router.refresh();
-
-        return;
-      }
-
-      if (result?.status === "pending") {
-        setMessage(
-          result.message ??
-            "An existing payment is being processed. Please do not pay again."
-        );
-
-        release();
-
-        router.refresh();
-
-        return;
-      }
 
       if (
+        response.status === 200 &&
+        (
+          razorpayConfirmed ||
+          stripeConfirmed
+        )
+      ) {
+        handleConfirmedPayment();
+
+        release();
+
+        return;
+      }
+
+      // ------------------------------------------------
+      // Existing payment still being processed.
+      //
+      // Never open checkout in this state.
+      // ------------------------------------------------
+
+      if (
+        result?.status === "pending" &&
+        result?.verified !== true
+      ) {
+        setMessage(
+          safeMessage(
+            result.message,
+            "An existing payment is being processed. Please do not pay again."
+          )
+        );
+
+        release();
+
+        router.refresh();
+
+        return;
+      }
+
+      // ------------------------------------------------
+      // STRIPE HOSTED CHECKOUT
+      //
+      // Resume only the existing session
+      // authorized by the Stripe retry API.
+      //
+      // Never create a client-side session.
+      // Never accept a customer-supplied URL.
+      // ------------------------------------------------
+
+      if (isStripe) {
+        if (
+          response.status !== 200 ||
+          result?.provider !== "stripe" ||
+          result?.status !== "open" ||
+          result?.verified !== false ||
+          !isStripeHostedCheckoutUrl(
+            result?.checkoutUrl
+          )
+        ) {
+          throw new Error(
+            "Invalid Stripe payment retry response."
+          );
+        }
+
+        setMessage(
+          "Opening your existing secure payment session..."
+        );
+
+        // Keep the operation locked while
+        // navigating away from the order page.
+
+        window.location.assign(
+          result.checkoutUrl
+        );
+
+        return;
+      }
+
+      // ------------------------------------------------
+      // RAZORPAY CHECKOUT
+      //
+      // Preserve the existing Razorpay
+      // checkout and verification workflow.
+      // ------------------------------------------------
+
+      if (
+        !isRazorpay ||
+        response.status !== 200 ||
         result?.status !== "retry" ||
         result?.provider !== "razorpay"
       ) {
@@ -221,7 +526,7 @@ export default function PaymentRecovery({
 
         onFailure: () => {
           setError(
-            "Payment was unsuccessful. You can retry inside the payment window."
+            "Payment was unsuccessful. Check your payment status before making another attempt."
           );
         },
 
@@ -248,30 +553,57 @@ export default function PaymentRecovery({
     }
   }
 
+  // --------------------------------------------------
+  // SHARED BUTTON STATE
+  // --------------------------------------------------
+
   const disabled =
     loading ||
     retrying ||
     verifying ||
     confirmed;
 
+  const checkoutReady =
+    isStripe ||
+    (
+      isRazorpay &&
+      razorpayReady
+    );
+
+  const canRetry =
+    retryAvailable &&
+    !retryBlocked;
+
+  // --------------------------------------------------
+  // CUSTOMER INTERFACE
+  // --------------------------------------------------
+
   return (
     <>
-      <Script
-        src="https://checkout.razorpay.com/v1/checkout.js"
-        strategy="afterInteractive"
+      {/* Razorpay requires a checkout script.
+          Stripe uses hosted checkout instead. */}
 
-        onReady={() => {
-          setRazorpayReady(true);
-          setScriptFailed(false);
-        }}
+      {isRazorpay && canRetry && (
+        <Script
+          src="https://checkout.razorpay.com/v1/checkout.js"
+          strategy="afterInteractive"
 
-        onError={() => {
-          setRazorpayReady(false);
-          setScriptFailed(true);
-        }}
-      />
+          onReady={() => {
+            setRazorpayReady(true);
+            setScriptFailed(false);
+          }}
+
+          onError={() => {
+            setRazorpayReady(false);
+            setScriptFailed(true);
+          }}
+        />
+      )}
 
       <div className="mt-6 space-y-4 rounded-xl border border-gray-200 bg-gray-50 p-5">
+
+        {/* Existing payment recovery */}
+
         <div>
           <h2 className="font-semibold text-gray-900">
             Already completed your payment?
@@ -279,7 +611,9 @@ export default function PaymentRecovery({
 
           <p className="mt-2 text-sm text-gray-600">
             Check whether your payment has been
-            confirmed before making another attempt.
+            confirmed. If money was deducted,
+            do not make another payment until
+            the existing payment has been checked.
           </p>
         </div>
 
@@ -291,46 +625,93 @@ export default function PaymentRecovery({
         >
           {loading
             ? "Checking payment..."
-            : "Check payment status"}
+            : confirmed
+              ? "Payment confirmed"
+              : "Check payment status"}
         </button>
 
-        <div className="border-t border-gray-200 pt-4">
-          <h2 className="font-semibold text-gray-900">
-            Payment failed or cancelled?
-          </h2>
+        {/* Payment retry availability */}
 
-          <p className="mt-2 text-sm text-gray-600">
-            You can retry using your existing order.
-            If money was deducted, check your payment
-            status first.
-          </p>
+        {!confirmed && (
+          <>
+            {canRetry ? (
+              <div className="border-t border-gray-200 pt-4">
 
-          <button
-            type="button"
-            onClick={retryPayment}
-            disabled={
-              disabled ||
-              !razorpayReady
-            }
-            className="mt-3 w-full rounded-lg border border-indigo-600 px-5 py-3 text-sm font-semibold text-indigo-600 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {verifying
-              ? "Verifying payment..."
-              : retrying
-                ? "Please wait..."
-                : "Retry payment"}
-          </button>
-        </div>
+                <h2 className="font-semibold text-gray-900">
+                  Payment failed or cancelled?
+                </h2>
 
-        {scriptFailed && (
-          <p
-            role="alert"
-            className="text-sm text-red-600"
-          >
-            Payment checkout could not load.
-            Please refresh the page.
-          </p>
+                <p className="mt-2 text-sm text-gray-600">
+                  {isStripe
+                    ? "You can resume your existing payment session if it is still available. Expired sessions require assistance from our support team."
+                    : "You can retry using your existing order."}
+                  {" "}
+                  If money was deducted,
+                  check your payment status first.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={retryPayment}
+                  disabled={
+                    disabled ||
+                    !checkoutReady
+                  }
+                  className="mt-3 w-full rounded-lg border border-indigo-600 px-5 py-3 text-sm font-semibold text-indigo-600 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {verifying
+                    ? "Verifying payment..."
+                    : retrying
+                      ? "Please wait..."
+                      : isStripe
+                        ? "Resume payment"
+                        : "Retry payment"}
+                </button>
+
+              </div>
+            ) : (
+              <div className="border-t border-gray-200 pt-4">
+
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
+
+                  <h2 className="text-sm font-semibold text-amber-900">
+                    {retryBlocked
+                      ? "Payment retry requires assistance"
+                      : "New payment attempts are currently unavailable"}
+                  </h2>
+
+                  <p className="mt-2 text-xs leading-relaxed text-amber-800">
+                    You can still check and confirm
+                    an existing payment. If your
+                    payment was unsuccessful or
+                    cancelled, please contact our
+                    support team for assistance.
+                  </p>
+
+                </div>
+
+              </div>
+            )}
+          </>
         )}
+
+        {/* Razorpay checkout script failure */}
+
+        {isRazorpay &&
+          canRetry &&
+          scriptFailed && (
+            <p
+              role="alert"
+              className="text-sm text-red-600"
+            >
+              Payment checkout could not load.
+              Please refresh the page. You can
+              still check your existing payment
+              status.
+            </p>
+          )}
+
+        {/* Payment status messages */}
 
         {message && (
           <p
@@ -341,6 +722,8 @@ export default function PaymentRecovery({
           </p>
         )}
 
+        {/* Payment error messages */}
+
         {error && (
           <p
             role="alert"
@@ -350,11 +733,22 @@ export default function PaymentRecovery({
           </p>
         )}
 
-        <p className="text-xs text-gray-500">
-          Checking payment status does not charge
-          you again. Payment retries reuse your
-          existing order.
+        {/* Customer reassurance */}
+
+        <p className="text-xs leading-relaxed text-gray-500">
+          Checking payment status does not
+          charge you again.
+
+          {canRetry && !confirmed && (
+            <>
+              {" "}
+              {isStripe
+                ? "Resuming payment uses your existing checkout session."
+                : "Payment retries reuse your existing order."}
+            </>
+          )}
         </p>
+
       </div>
     </>
   );

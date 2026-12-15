@@ -2,14 +2,11 @@ import { db } from "@/lib/db";
 import { allow } from "@/lib/rate-limit";
 import { RETENTION } from "@/config/retention";
 
-const TOKEN_RE =
-  /^[A-Za-z0-9_-]{32}$/;
+const TOKEN_RE = /^[A-Za-z0-9_-]{32}$/;
 
-const MAX_BYTES =
-  4 * 1024 * 1024;
+const MAX_BYTES = 4 * 1024 * 1024;
 
-const PDF_TYPE =
-  "application/pdf";
+const PDF_TYPE = "application/pdf";
 
 const DOCX_TYPE =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -20,8 +17,11 @@ type DeliveryRow = {
   delivery_data: Buffer | null;
 };
 
-function securityHeaders():
-  Record<string, string> {
+// --------------------------------------------------
+// Security headers
+// --------------------------------------------------
+
+function securityHeaders(): Record<string, string> {
   return {
     "Cache-Control":
       "private, no-store, max-age=0",
@@ -43,6 +43,10 @@ function securityHeaders():
   };
 }
 
+// --------------------------------------------------
+// Error response
+// --------------------------------------------------
+
 function fail(
   message: string,
   status: number
@@ -55,6 +59,10 @@ function fail(
     }
   );
 }
+
+// --------------------------------------------------
+// Safe download filename
+// --------------------------------------------------
 
 function safeFileName(
   name: string | null,
@@ -74,6 +82,10 @@ function safeFileName(
   );
 }
 
+// --------------------------------------------------
+// Customer resume download
+// --------------------------------------------------
+
 export async function GET(
   req: Request,
   {
@@ -87,6 +99,8 @@ export async function GET(
   try {
     const { token } = await params;
 
+    // Validate private download token
+
     if (!TOKEN_RE.test(token)) {
       return fail(
         "Resume not found or no longer available.",
@@ -94,12 +108,17 @@ export async function GET(
       );
     }
 
+    // Fail-closed rate limiting
+
     if (
       !(await allow(
         req,
         "resume-download",
         30,
-        3600
+        3600,
+        {
+          failClosed: true,
+        }
       ))
     ) {
       return fail(
@@ -110,6 +129,9 @@ export async function GET(
 
     const sql = db();
 
+    // Only allow confirmed, delivered,
+    // retained and non-deleted orders.
+
     const rows =
       await sql<DeliveryRow[]>`
         select
@@ -117,7 +139,7 @@ export async function GET(
           delivery_type,
           delivery_data
 
-        from orders
+        from public.orders
 
         where delivery_token = ${token}
 
@@ -134,7 +156,11 @@ export async function GET(
             ${RETENTION.filesAfterDeliveryDays}
             * interval '1 day'
 
-          and email not like '%@deleted.invalid'
+          and (
+            email is null
+            or lower(email)
+              not like '%@deleted.invalid'
+          )
 
         limit 1
       `;
@@ -151,6 +177,8 @@ export async function GET(
       );
     }
 
+    // Validate stored file size
+
     const data = Buffer.from(
       order.delivery_data
     );
@@ -164,6 +192,8 @@ export async function GET(
         409
       );
     }
+
+    // Validate file type and signature
 
     let extension: string;
     let contentType: string;
@@ -198,10 +228,14 @@ export async function GET(
       );
     }
 
+    // Generate safe attachment filename
+
     const fileName = safeFileName(
       order.delivery_name,
       extension
     );
+
+    // Return private file attachment
 
     return new Response(
       new Uint8Array(data),

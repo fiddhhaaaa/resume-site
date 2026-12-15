@@ -15,25 +15,35 @@ type RazorpayOrderResponse = {
   status: string;
 };
 
+// --------------------------------------------------
+// CENTRALIZED RAZORPAY SANDBOX PROTECTION
+// --------------------------------------------------
+
 export function isRazorpaySandboxEnabled(): boolean {
+  // Require the explicitly configured provider.
+
   if (
     process.env.PAYMENT_PROVIDER !== "razorpay"
   ) {
     return false;
   }
 
-  // Never permit sandbox payments on the
-  // public Vercel production deployment.
+  // Never permit sandbox payments on
+  // the Vercel production deployment.
+
   if (
     process.env.VERCEL_ENV === "production"
   ) {
     return false;
   }
 
-  // Production builds running locally or on
-  // preview deployments require explicit approval.
+  // Require explicit sandbox approval
+  // in every environment.
+  //
+  // Missing, empty or invalid values
+  // must fail closed.
+
   if (
-    process.env.NODE_ENV === "production" &&
     process.env.RAZORPAY_SANDBOX_ENABLED !== "true"
   ) {
     return false;
@@ -49,6 +59,10 @@ export function assertRazorpaySandboxEnabled(): void {
     );
   }
 }
+
+// --------------------------------------------------
+// RAZORPAY CONFIGURATION
+// --------------------------------------------------
 
 export function getRazorpayConfig() {
   assertRazorpaySandboxEnabled();
@@ -67,6 +81,7 @@ export function getRazorpayConfig() {
 
   // Only test credentials are permitted
   // during sandbox development.
+
   if (!keyId.startsWith("rzp_test_")) {
     throw new Error(
       "Only Razorpay test keys are permitted"
@@ -78,6 +93,10 @@ export function getRazorpayConfig() {
     keySecret,
   };
 }
+
+// --------------------------------------------------
+// RAZORPAY API REQUEST
+// --------------------------------------------------
 
 export async function razorpayRequest<T>(
   path: string,
@@ -126,6 +145,10 @@ export async function razorpayRequest<T>(
 
   return (await response.json()) as T;
 }
+
+// --------------------------------------------------
+// CREATE RAZORPAY ORDER
+// --------------------------------------------------
 
 export async function createRazorpayOrder(
   order: RazorpayOrderInput

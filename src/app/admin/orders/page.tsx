@@ -1,15 +1,12 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 
 import { assertAdmin } from "@/lib/admin-guard";
 import { db } from "@/lib/db";
 import { formatMoney } from "@/lib/pricing";
 
-import AdminOrderActions from "@/components/AdminOrderActions";
-
 export const metadata: Metadata = {
-  title: "Order details",
+  title: "Order management",
   robots: {
     index: false,
     follow: false,
@@ -17,80 +14,177 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PAGE_SIZE = 25;
 
-const RESUME_DOWNLOAD_STATUSES = [
-  "submitted",
-  "in_progress",
-  "delivered",
+const STATUS_OPTIONS = [
+  { value: "all", label: "All active statuses" },
+  { value: "pending", label: "Pending payment" },
+  { value: "paid", label: "Paid" },
+  { value: "submitted", label: "Submitted" },
+  { value: "in_progress", label: "In progress" },
+  { value: "delivered", label: "Delivered" },
+  { value: "deleted", label: "Privacy-deleted records" },
+  { value: "retained", label: "All retained records" },
 ];
+
+const COUNTRY_OPTIONS = [
+  { value: "all", label: "All countries" },
+  { value: "IN", label: "India" },
+  { value: "AE", label: "UAE" },
+];
+
+const PAYMENT_OPTIONS = [
+  { value: "all", label: "All payment options" },
+  { value: "prepaid", label: "Prepaid" },
+  { value: "pay_after", label: "Pay after" },
+];
+
+type SearchParams = Record<
+  string,
+  string | string[] | undefined
+>;
+
+type Filters = {
+  q: string;
+  status: string;
+  country: string;
+  paymentOption: string;
+  page: number;
+};
 
 type OrderRow = {
   id: string;
+  public_reference: string;
   name: string;
-  email: string;
+  email: string | null;
+  phone_number: string | null;
   country: string;
   currency: string;
   amount: number;
   provider: string;
-  provider_order_id: string | null;
-  provider_ref: string | null;
   status: string;
-  details: unknown;
-  resume_name: string | null;
-  resume_type: string | null;
-  delivery_name: string | null;
-  delivery_type: string | null;
-  has_resume: boolean;
-  has_delivery: boolean;
+  payment_option: string;
+  source: string;
   created_at: Date | string;
-  terms_accepted_at: Date | string | null;
   paid_at: Date | string | null;
-  submitted_at: Date | string | null;
-  delivered_at: Date | string | null;
+  whatsapp_contacted_at: Date | string | null;
+  whatsapp_delivered_at: Date | string | null;
+  is_deleted: boolean;
 };
 
-function statusLabel(status: string) {
-  const labels: Record<string, string> = {
-    pending: "Pending payment",
-    paid: "Paid",
-    submitted: "Submitted",
-    in_progress: "In progress",
-    delivered: "Delivered",
-  };
+type OrderSummary = {
+  total: number;
+  pending: number;
+  paid: number;
+  processing: number;
+  delivered: number;
+  deleted: number;
+};
 
-  return labels[status] ?? status;
+function firstValue(
+  value: string | string[] | undefined
+): string {
+  return typeof value === "string"
+    ? value
+    : value?.[0] ?? "";
 }
 
-function statusClass(status: string) {
+function validOption(
+  value: string,
+  options: { value: string; label: string }[]
+): string {
+  return options.some(
+    (option) => option.value === value
+  )
+    ? value
+    : "all";
+}
+
+function parseFilters(
+  params: SearchParams
+): Filters {
+  const rawPage = firstValue(params.page);
+
+  const parsedPage = /^\d{1,7}$/.test(rawPage)
+    ? Number(rawPage)
+    : 1;
+
+  const rawQuery = firstValue(params.q)
+    .trim()
+    .slice(0, 100);
+
+  const query = /^[a-zA-Z0-9-]*$/.test(rawQuery)
+    ? rawQuery
+    : "";
+
+  return {
+    q: query,
+    status: validOption(
+      firstValue(params.status),
+      STATUS_OPTIONS
+    ),
+    country: validOption(
+      firstValue(params.country),
+      COUNTRY_OPTIONS
+    ),
+    paymentOption: validOption(
+      firstValue(params.paymentOption),
+      PAYMENT_OPTIONS
+    ),
+    page: Math.max(1, parsedPage),
+  };
+}
+
+function statusLabel(status: string): string {
+  return STATUS_OPTIONS.find(
+    (option) => option.value === status
+  )?.label ?? status;
+}
+
+function statusClass(status: string): string {
   switch (status) {
     case "pending":
       return "bg-amber-100 text-amber-800";
-
     case "paid":
       return "bg-green-100 text-green-800";
-
     case "submitted":
       return "bg-blue-100 text-blue-800";
-
     case "in_progress":
       return "bg-purple-100 text-purple-800";
-
     case "delivered":
       return "bg-emerald-100 text-emerald-800";
-
     default:
       return "bg-zinc-100 text-zinc-700";
   }
 }
 
+function countryLabel(country: string): string {
+  if (country === "IN") return "India";
+  if (country === "AE") return "UAE";
+  return country;
+}
+
+function paymentLabel(option: string): string {
+  if (option === "prepaid") return "Prepaid";
+  if (option === "pay_after") return "Pay after";
+  return option;
+}
+
+function sourceLabel(source: string): string {
+  const labels: Record<string, string> = {
+    legacy: "Legacy",
+    direct: "Direct purchase",
+    free_ats: "ATS report conversion",
+    manual: "Manual order",
+  };
+
+  return labels[source] ?? source;
+}
+
 function formatDate(
   value: Date | string | null
-) {
-  if (!value) {
-    return "Not recorded";
-  }
+): string {
+  if (!value) return "Not recorded";
 
   const date = new Date(value);
 
@@ -107,611 +201,949 @@ function formatDate(
   );
 }
 
-function countryLabel(country: string) {
-  if (country === "IN") {
-    return "India";
-  }
-
-  if (country === "AE") {
-    return "UAE";
-  }
-
-  return country;
+function formatCount(value: number): string {
+  return new Intl.NumberFormat("en-IN").format(value);
 }
 
-function getDetails(
-  value: unknown
-): Record<string, unknown> {
-  if (
-    value &&
-    typeof value === "object" &&
-    !Array.isArray(value)
-  ) {
-    return value as Record<string, unknown>;
+function buildPageUrl(
+  filters: Filters,
+  page: number
+): string {
+  const params = new URLSearchParams();
+
+  if (filters.q) {
+    params.set("q", filters.q);
   }
 
-  return {};
-}
-
-function detailText(value: unknown): string {
-  return typeof value === "string" &&
-    value.trim()
-    ? value
-    : "Not provided";
-}
-
-function Detail({
-  label,
-  value,
-  mono = false,
-}: {
-  label: string;
-  value: string;
-  mono?: boolean;
-}) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-sm font-medium text-zinc-500">
-        {label}
-      </dt>
-
-      <dd
-        className={
-          "mt-1 break-words text-sm text-zinc-900 " +
-          (mono
-            ? "font-mono"
-            : "font-semibold")
-        }
-      >
-        {value}
-      </dd>
-    </div>
-  );
-}
-
-async function OrderDetails({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  await assertAdmin();
-
-  const { id } = await params;
-
-  if (!UUID_RE.test(id)) {
-    notFound();
+  if (filters.status !== "all") {
+    params.set("status", filters.status);
   }
 
+  if (filters.country !== "all") {
+    params.set("country", filters.country);
+  }
+
+  if (filters.paymentOption !== "all") {
+    params.set("paymentOption", filters.paymentOption);
+  }
+
+  if (page > 1) {
+    params.set("page", String(page));
+  }
+
+  const query = params.toString();
+
+  return query
+    ? `/admin/orders?${query}`
+    : "/admin/orders";
+}
+
+async function getSummary(): Promise<OrderSummary> {
   const sql = db();
 
-  const rows = await sql<OrderRow[]>`
+  const rows = await sql<OrderSummary[]>`
+    with classified_orders as (
+      select
+        status,
+        paid_at,
+        (
+          lower(coalesce(email, ''))
+          like '%@deleted.invalid'
+        ) as is_deleted
+      from public.orders
+    )
+    select
+      count(*)::int as total,
+
+      count(*) filter (
+        where not is_deleted
+          and status = 'pending'
+          and paid_at is null
+      )::int as pending,
+
+      count(*) filter (
+        where paid_at is not null
+      )::int as paid,
+
+      count(*) filter (
+        where not is_deleted
+          and status in ('submitted', 'in_progress')
+          and paid_at is not null
+      )::int as processing,
+
+      count(*) filter (
+        where not is_deleted
+          and status = 'delivered'
+          and paid_at is not null
+      )::int as delivered,
+
+      count(*) filter (
+        where is_deleted
+      )::int as deleted
+
+    from classified_orders
+  `;
+
+  return rows[0] ?? {
+    total: 0,
+    pending: 0,
+    paid: 0,
+    processing: 0,
+    delivered: 0,
+    deleted: 0,
+  };
+}
+
+async function getOrders(filters: Filters) {
+  const sql = db();
+
+  const query = filters.q.toLowerCase();
+
+  const conditions = sql`
+    (
+      ${filters.status} = 'retained'
+
+      or (
+        ${filters.status} = 'deleted'
+        and is_deleted
+      )
+
+      or (
+        not is_deleted
+        and (
+          ${filters.status} = 'all'
+
+          or (
+            ${filters.status} = 'pending'
+            and status = 'pending'
+            and paid_at is null
+          )
+
+          or (
+            ${filters.status} in (
+              'paid',
+              'submitted',
+              'in_progress',
+              'delivered'
+            )
+            and status = ${filters.status}
+            and paid_at is not null
+          )
+        )
+      )
+    )
+
+    and (
+      ${filters.country} = 'all'
+      or country = ${filters.country}
+    )
+
+    and (
+      ${filters.paymentOption} = 'all'
+      or payment_option = ${filters.paymentOption}
+    )
+
+    and (
+      ${query} = ''
+      or strpos(lower(public_reference), ${query}) > 0
+      or strpos(id::text, ${query}) > 0
+    )
+  `;
+
+  const counts = await sql<{ total: number }[]>`
+    with classified_orders as (
+      select
+        id,
+        public_reference,
+        status,
+        country,
+        payment_option,
+        paid_at,
+        (
+          lower(coalesce(email, ''))
+          like '%@deleted.invalid'
+        ) as is_deleted
+      from public.orders
+    )
+
+    select count(*)::int as total
+    from classified_orders
+    where ${conditions}
+  `;
+
+  const total = counts[0]?.total ?? 0;
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(total / PAGE_SIZE)
+  );
+
+  const page = Math.min(filters.page, totalPages);
+
+  const offset = (page - 1) * PAGE_SIZE;
+
+  const orders = await sql<OrderRow[]>`
+    with classified_orders as (
+      select
+        id,
+        public_reference,
+        name,
+        email,
+        phone_number,
+        country,
+        currency,
+        amount,
+        provider,
+        status,
+        payment_option,
+        source,
+        created_at,
+        paid_at,
+        whatsapp_contacted_at,
+        whatsapp_delivered_at,
+        (
+          lower(coalesce(email, ''))
+          like '%@deleted.invalid'
+        ) as is_deleted
+      from public.orders
+    )
+
     select
       id,
-      name,
-      email,
+      public_reference,
+
+      case
+        when is_deleted then 'Deleted customer'
+        else name
+      end as name,
+
+      case
+        when is_deleted then null
+        else email
+      end as email,
+
+      case
+        when is_deleted then null
+        else phone_number
+      end as phone_number,
+
       country,
       currency,
       amount,
       provider,
-      provider_order_id,
-      provider_ref,
       status,
-      details,
-      resume_name,
-      resume_type,
-      delivery_name,
-      delivery_type,
-      (resume_data is not null) as has_resume,
-      (delivery_data is not null) as has_delivery,
+      payment_option,
+      source,
       created_at,
-      terms_accepted_at,
       paid_at,
-      submitted_at,
-      delivered_at
-    from orders
-    where id = ${id}::uuid
-    limit 1
+
+      case
+        when is_deleted then null
+        else whatsapp_contacted_at
+      end as whatsapp_contacted_at,
+
+      case
+        when is_deleted then null
+        else whatsapp_delivered_at
+      end as whatsapp_delivered_at,
+
+      is_deleted
+
+    from classified_orders
+
+    where ${conditions}
+
+    order by created_at desc, id desc
+
+    limit ${PAGE_SIZE}
+    offset ${offset}
   `;
 
-  const order = rows[0];
+  return {
+    orders,
+    total,
+    totalPages,
+    page,
+  };
+}
 
-  if (!order) {
-    notFound();
+function SummaryCard({
+  label,
+  value,
+  description,
+}: {
+  label: string;
+  value: number;
+  description: string;
+}) {
+  return (
+    <article className="premium-card min-w-0 p-4 sm:p-5">
+      <p className="text-sm font-medium text-zinc-500">
+        {label}
+      </p>
+
+      <p className="mt-2 text-3xl font-extrabold tracking-tight text-zinc-900">
+        {formatCount(value)}
+      </p>
+
+      <p className="mt-2 text-xs leading-relaxed text-zinc-500">
+        {description}
+      </p>
+    </article>
+  );
+}
+
+function AdminNavigation() {
+  const links = [
+    { href: "/admin", label: "Overview" },
+    { href: "/admin/reports", label: "Reports" },
+    { href: "/admin/orders", label: "Orders" },
+    { href: "/admin/system", label: "System" },
+    { href: "/admin/privacy", label: "Privacy" },
+  ];
+
+  return (
+    <nav
+      aria-label="Admin navigation"
+      className="mt-6 flex flex-wrap gap-2"
+    >
+      {links.map((link) => {
+        const active = link.href === "/admin/orders";
+
+        return (
+          <a
+            key={link.href}
+            href={link.href}
+            aria-current={active ? "page" : undefined}
+            className={
+              "inline-flex rounded-lg px-4 py-2 text-sm font-semibold transition " +
+              (active
+                ? "bg-indigo-600 text-white"
+                : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50")
+            }
+          >
+            {link.label}
+          </a>
+        );
+      })}
+    </nav>
+  );
+}
+
+function FilterSelect({
+  name,
+  label,
+  value,
+  options,
+}: {
+  name: string;
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+}) {
+  return (
+    <div className="min-w-0">
+      <label
+        htmlFor={`filter-${name}`}
+        className="text-sm font-semibold text-zinc-700"
+      >
+        {label}
+      </label>
+
+      <select
+        id={`filter-${name}`}
+        name={name}
+        defaultValue={value}
+        className="mt-2 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-900"
+      >
+        {options.map((option) => (
+          <option
+            key={option.value}
+            value={option.value}
+          >
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function OrderFilters({
+  filters,
+}: {
+  filters: Filters;
+}) {
+  return (
+    <form
+      method="get"
+      action="/admin/orders"
+      className="premium-card mt-6 p-5"
+    >
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="min-w-0 sm:col-span-2">
+          <label
+            htmlFor="order-search"
+            className="text-sm font-semibold text-zinc-700"
+          >
+            Search order reference
+          </label>
+
+          <input
+            id="order-search"
+            name="q"
+            type="search"
+            defaultValue={filters.q}
+            maxLength={100}
+            autoComplete="off"
+            placeholder="PG-ORD reference or order ID"
+            className="mt-2 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2.5 text-sm text-zinc-900"
+          />
+
+          <p className="mt-2 text-xs text-zinc-500">
+            Do not enter customer names, phone numbers
+            or email addresses.
+          </p>
+        </div>
+
+        <FilterSelect
+          name="status"
+          label="Order status"
+          value={filters.status}
+          options={STATUS_OPTIONS}
+        />
+
+        <FilterSelect
+          name="country"
+          label="Billing country"
+          value={filters.country}
+          options={COUNTRY_OPTIONS}
+        />
+
+        <FilterSelect
+          name="paymentOption"
+          label="Payment option"
+          value={filters.paymentOption}
+          options={PAYMENT_OPTIONS}
+        />
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-3">
+        <button
+          type="submit"
+          className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+        >
+          Search orders
+        </button>
+
+        <a
+          href="/admin/orders"
+          className="btn-secondary inline-flex"
+        >
+          Clear filters
+        </a>
+      </div>
+    </form>
+  );
+}
+
+function OrderTable({
+  orders,
+}: {
+  orders: OrderRow[];
+}) {
+  if (orders.length === 0) {
+    return (
+      <div className="px-6 py-16 text-center">
+        <h3 className="text-lg font-semibold text-zinc-900">
+          No orders found
+        </h3>
+
+        <p className="mt-2 text-sm text-zinc-500">
+          Try another reference or change your filters.
+        </p>
+
+        <a
+          href="/admin/orders"
+          className="btn-secondary mt-5 inline-flex"
+        >
+          Clear filters
+        </a>
+      </div>
+    );
   }
 
-  const details = getDetails(order.details);
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[1100px] text-left text-sm">
+        <thead className="border-b border-zinc-200 bg-zinc-50 text-xs font-semibold uppercase tracking-wide text-zinc-500">
+          <tr>
+            {[
+              "Customer",
+              "Order reference",
+              "Country",
+              "Payment",
+              "Status",
+              "WhatsApp",
+              "Created",
+              "Action",
+            ].map((heading) => (
+              <th
+                key={heading}
+                scope="col"
+                className="px-5 py-4"
+              >
+                {heading}
+              </th>
+            ))}
+          </tr>
+        </thead>
 
-  const level =
-    details.level === "fresher"
-      ? "Fresher"
-      : details.level === "experienced"
-        ? "Experienced"
-        : detailText(details.level);
+        <tbody className="divide-y divide-zinc-100">
+          {orders.map((order) => (
+            <tr
+              key={order.id}
+              className="align-top transition hover:bg-zinc-50"
+            >
+              <td className="max-w-[240px] px-5 py-5">
+                <p className="break-words font-semibold text-zinc-900">
+                  {order.is_deleted
+                    ? "Deleted customer"
+                    : order.name}
+                </p>
 
-  const market =
-    typeof details.market === "string"
-      ? countryLabel(details.market)
-      : "Not provided";
+                {order.is_deleted ? (
+                  <p className="mt-1 text-xs text-zinc-500">
+                    Customer data removed
+                  </p>
+                ) : (
+                  <>
+                    <p className="mt-1 break-all text-xs text-zinc-600">
+                      {order.phone_number ?? "No WhatsApp number"}
+                    </p>
 
-  const paymentConfirmed =
-    order.paid_at !== null;
+                    <p className="mt-1 break-all text-xs text-zinc-500">
+                      {order.email ?? "No email provided"}
+                    </p>
+                  </>
+                )}
+              </td>
 
-  const submissionConfirmed =
-    order.submitted_at !== null &&
-    order.details !== null;
+              <td className="max-w-[220px] px-5 py-5">
+                <p className="break-all font-mono text-xs font-medium text-zinc-700">
+                  {order.public_reference}
+                </p>
 
-  const canDownloadResume =
-    order.has_resume &&
-    paymentConfirmed &&
-    RESUME_DOWNLOAD_STATUSES.includes(
-      order.status
+                <p className="mt-2 text-xs text-zinc-500">
+                  {sourceLabel(order.source)}
+                </p>
+              </td>
+
+              <td className="whitespace-nowrap px-5 py-5">
+                <p className="font-medium text-zinc-900">
+                  {countryLabel(order.country)}
+                </p>
+
+                <p className="mt-1 text-xs text-zinc-500">
+                  {order.currency}
+                </p>
+              </td>
+
+              <td className="whitespace-nowrap px-5 py-5">
+                <p className="font-bold text-zinc-900">
+                  {formatMoney(order.currency, order.amount)}
+                </p>
+
+                <p className="mt-1 text-xs text-zinc-600">
+                  {paymentLabel(order.payment_option)}
+                </p>
+
+                <p className="mt-1 text-xs text-zinc-500">
+                  {order.provider}
+                </p>
+
+                <p
+                  className={
+                    "mt-2 text-xs font-medium " +
+                    (order.paid_at
+                      ? "text-green-700"
+                      : "text-amber-700")
+                  }
+                >
+                  {order.paid_at
+                    ? "Payment recorded"
+                    : "Not confirmed"}
+                </p>
+              </td>
+
+              <td className="whitespace-nowrap px-5 py-5">
+                <span
+                  className={
+                    "inline-flex rounded-full px-3 py-1.5 text-xs font-semibold " +
+                    statusClass(
+                      order.is_deleted
+                        ? "deleted"
+                        : order.status
+                    )
+                  }
+                >
+                  {order.is_deleted
+                    ? "Privacy deleted"
+                    : statusLabel(order.status)}
+                </span>
+
+                {order.is_deleted && (
+                  <p className="mt-2 text-xs text-zinc-500">
+                    Service actions disabled
+                  </p>
+                )}
+              </td>
+
+              <td className="px-5 py-5">
+                {order.is_deleted ? (
+                  <span className="text-xs text-zinc-500">
+                    Unavailable
+                  </span>
+                ) : order.whatsapp_delivered_at ? (
+                  <span className="text-xs font-semibold text-green-700">
+                    Delivery recorded
+                  </span>
+                ) : order.whatsapp_contacted_at ? (
+                  <span className="text-xs font-semibold text-blue-700">
+                    Contact recorded
+                  </span>
+                ) : order.phone_number ? (
+                  <span className="text-xs text-amber-700">
+                    Contact not recorded
+                  </span>
+                ) : (
+                  <span className="text-xs text-zinc-500">
+                    No number
+                  </span>
+                )}
+              </td>
+
+              <td className="min-w-[140px] px-5 py-5">
+                <p className="text-xs leading-relaxed text-zinc-600">
+                  {formatDate(order.created_at)}
+                </p>
+              </td>
+
+              <td className="whitespace-nowrap px-5 py-5">
+                <a
+                  href={`/admin/orders/${order.id}`}
+                  className="inline-flex rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                >
+                  {order.is_deleted
+                    ? "View record"
+                    : "View details"}
+                </a>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Pagination({
+  filters,
+  page,
+  totalPages,
+  total,
+  displayed,
+}: {
+  filters: Filters;
+  page: number;
+  totalPages: number;
+  total: number;
+  displayed: number;
+}) {
+  const first =
+    displayed === 0
+      ? 0
+      : (page - 1) * PAGE_SIZE + 1;
+
+  const last =
+    displayed === 0
+      ? 0
+      : first + displayed - 1;
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-zinc-200 px-5 py-4">
+      <p className="text-sm text-zinc-500">
+        Showing {formatCount(first)}–
+        {formatCount(last)} of {formatCount(total)} orders
+      </p>
+
+      <nav
+        aria-label="Order pagination"
+        className="flex items-center gap-3"
+      >
+        {page > 1 ? (
+          <a
+            href={buildPageUrl(filters, page - 1)}
+            className="btn-secondary inline-flex"
+          >
+            Previous
+          </a>
+        ) : (
+          <span
+            aria-disabled="true"
+            className="rounded-lg border border-zinc-200 px-4 py-2 text-sm text-zinc-400"
+          >
+            Previous
+          </span>
+        )}
+
+        <span className="text-sm font-medium text-zinc-700">
+          Page {page} of {totalPages}
+        </span>
+
+        {page < totalPages ? (
+          <a
+            href={buildPageUrl(filters, page + 1)}
+            className="btn-secondary inline-flex"
+          >
+            Next
+          </a>
+        ) : (
+          <span
+            aria-disabled="true"
+            className="rounded-lg border border-zinc-200 px-4 py-2 text-sm text-zinc-400"
+          >
+            Next
+          </span>
+        )}
+      </nav>
+    </div>
+  );
+}
+
+async function OrdersContent({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}) {
+  await assertAdmin();
+
+  const filters = parseFilters(await searchParams);
+
+  let summary: OrderSummary;
+
+  let result: Awaited<ReturnType<typeof getOrders>>;
+
+  try {
+    summary = await getSummary();
+    result = await getOrders(filters);
+  } catch {
+    console.error("Admin order listing failed.");
+
+    return (
+      <main className="mx-auto min-h-screen max-w-7xl px-4 py-10 sm:px-6">
+        <h1 className="text-3xl font-extrabold text-zinc-900">
+          Order management
+        </h1>
+
+        <AdminNavigation />
+
+        <div
+          role="alert"
+          className="mt-6 rounded-xl border border-red-200 bg-red-50 p-5"
+        >
+          <p className="font-semibold text-red-800">
+            Unable to load orders
+          </p>
+
+          <p className="mt-2 text-sm text-red-700">
+            Please refresh the page and try again.
+          </p>
+
+          <a
+            href={buildPageUrl(filters, filters.page)}
+            className="btn-secondary mt-4 inline-flex"
+          >
+            Try again
+          </a>
+        </div>
+      </main>
     );
-
-  const resumeDownloadUrl =
-    "/api/admin/orders/" +
-    order.id +
-    "/resume";
+  }
 
   return (
     <main className="mx-auto min-h-screen max-w-7xl px-4 py-10 sm:px-6">
-
-      <a
-        href="/admin/orders"
-        className="text-sm font-medium text-primary"
-      >
-        &larr; Back to order management
-      </a>
-
-      <header className="mt-6 flex flex-wrap items-end justify-between gap-4">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="section-label">
             ORDER MANAGEMENT
           </p>
 
           <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-zinc-900">
-            Order details
+            Orders
           </h1>
 
-          <p className="mt-2 break-all font-mono text-xs text-zinc-500">
-            {order.id}
+          <p className="mt-2 text-sm leading-relaxed text-zinc-500">
+            Manage resume orders, payments and customer
+            communication.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <span
-            className={
-              "inline-flex rounded-full px-4 py-2 text-sm font-semibold " +
-              statusClass(order.status)
-            }
-          >
-            {statusLabel(order.status)}
-          </span>
-
-          <a
-            href={
-              "/admin/orders/" + order.id
-            }
-            className="btn-secondary inline-flex"
-          >
-            Refresh order
-          </a>
-        </div>
+        <a
+          href={buildPageUrl(filters, result.page)}
+          className="btn-secondary inline-flex"
+        >
+          Refresh orders
+        </a>
       </header>
 
-      <nav
-        aria-label="Admin navigation"
-        className="mt-6 flex flex-wrap gap-3"
+      <AdminNavigation />
+
+      <section
+        aria-label="Order summary"
+        className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6"
       >
-        <a
-          href="/admin"
-          className="btn-secondary inline-flex"
-        >
-          Overview
-        </a>
+        <SummaryCard
+          label="Total records"
+          value={summary.total}
+          description="All retained orders"
+        />
 
-        <a
-          href="/admin/orders"
-          className="btn-secondary inline-flex"
-        >
-          Order management
-        </a>
+        <SummaryCard
+          label="Pending payments"
+          value={summary.pending}
+          description="Active unpaid orders"
+        />
 
-        <a
-          href="/admin/reports"
-          className="btn-secondary inline-flex"
-        >
-          Report management
-        </a>
+        <SummaryCard
+          label="Recorded payments"
+          value={summary.paid}
+          description="All recorded payments, including deleted records"
+        />
 
-        <a
-          href="/admin/system"
-          className="btn-secondary inline-flex"
-        >
-          System monitoring
-        </a>
+        <SummaryCard
+          label="Processing"
+          value={summary.processing}
+          description="Active submitted or in-progress orders"
+        />
 
-        <a
-          href="/admin/privacy"
-          className="btn-secondary inline-flex"
-        >
-          Privacy tools
-        </a>
-      </nav>
+        <SummaryCard
+          label="Delivered"
+          value={summary.delivered}
+          description="Active completed paid orders"
+        />
 
-      <section className="mt-8 grid gap-4 sm:grid-cols-3">
-        <article className="premium-card p-5">
-          <p className="text-sm text-zinc-500">
-            Order amount
-          </p>
-
-          <p className="mt-2 text-3xl font-bold text-zinc-900">
-            {formatMoney(
-              order.currency,
-              order.amount
-            )}
-          </p>
-        </article>
-
-        <article className="premium-card p-5">
-          <p className="text-sm text-zinc-500">
-            Payment status
-          </p>
-
-          <p className="mt-2 text-xl font-bold text-zinc-900">
-            {paymentConfirmed
-              ? "Payment recorded"
-              : "Not confirmed"}
-          </p>
-        </article>
-
-        <article className="premium-card p-5">
-          <p className="text-sm text-zinc-500">
-            Original resume
-          </p>
-
-          <p className="mt-2 text-xl font-bold text-zinc-900">
-            {order.has_resume
-              ? "Available"
-              : "Unavailable"}
-          </p>
-        </article>
+        <SummaryCard
+          label="Privacy deleted"
+          value={summary.deleted}
+          description="Retained records with customer data removed"
+        />
       </section>
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-2">
-        <section className="premium-card p-6">
-          <h2 className="text-lg font-bold text-zinc-900">
-            Customer information
-          </h2>
+      <OrderFilters filters={filters} />
 
-          <dl className="mt-5 grid gap-5 sm:grid-cols-2">
-            <Detail
-              label="Full name"
-              value={order.name}
-            />
+      <section className="premium-card mt-6 overflow-hidden">
+        <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-5">
+          <div>
+            <h2 className="text-lg font-bold text-zinc-900">
+              {filters.status === "deleted"
+                ? "Privacy-deleted records"
+                : filters.status === "retained"
+                  ? "All retained records"
+                  : "Customer orders"}
+            </h2>
 
-            <Detail
-              label="Email address"
-              value={order.email}
-            />
-
-            <Detail
-              label="Billing country"
-              value={countryLabel(
-                order.country
-              )}
-            />
-
-            <Detail
-              label="Order ID"
-              value={order.id}
-              mono
-            />
-          </dl>
-        </section>
-
-        <section className="premium-card p-6">
-          <h2 className="text-lg font-bold text-zinc-900">
-            Payment information
-          </h2>
-
-          <dl className="mt-5 grid gap-5 sm:grid-cols-2">
-            <Detail
-              label="Payment provider"
-              value={order.provider}
-            />
-
-            <Detail
-              label="Currency"
-              value={order.currency}
-            />
-
-            <Detail
-              label="Amount"
-              value={formatMoney(
-                order.currency,
-                order.amount
-              )}
-            />
-
-            <Detail
-              label="Order status"
-              value={statusLabel(
-                order.status
-              )}
-            />
-
-            <Detail
-              label="Provider order ID"
-              value={
-                order.provider_order_id ??
-                "Not available"
-              }
-              mono
-            />
-
-            <Detail
-              label="Payment reference"
-              value={
-                order.provider_ref ??
-                "Not available"
-              }
-              mono
-            />
-
-            <Detail
-              label="Payment confirmed at"
-              value={formatDate(
-                order.paid_at
-              )}
-            />
-          </dl>
-        </section>
-      </div>
-
-      <section className="premium-card mt-6 p-6">
-        <h2 className="text-lg font-bold text-zinc-900">
-          Resume requirements
-        </h2>
-
-        {!order.submitted_at ? (
-          <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-4">
-            <p className="text-sm text-amber-800">
-              The customer has not submitted
-              their resume requirements yet.
+            <p className="mt-1 text-sm text-zinc-500">
+              {formatCount(result.total)} matching orders
             </p>
           </div>
-        ) : (
-          <>
-            <dl className="mt-5 grid gap-5 sm:grid-cols-3">
-              <Detail
-                label="Target job title"
-                value={detailText(
-                  details.jobTitle
-                )}
-              />
 
-              <Detail
-                label="Career level"
-                value={level}
-              />
+          <span className="text-xs text-zinc-500">
+            Latest orders first
+          </span>
+        </header>
 
-              <Detail
-                label="Target job market"
-                value={market}
-              />
-            </dl>
+        <OrderTable orders={result.orders} />
 
-            <div className="mt-6">
-              <h3 className="text-sm font-semibold text-zinc-700">
-                Job description
-              </h3>
-
-              <div className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-zinc-200 bg-zinc-50 p-4 text-sm leading-relaxed text-zinc-700">
-                {detailText(
-                  details.jobAd
-                )}
-              </div>
-            </div>
-
-            <div className="mt-6">
-              <h3 className="text-sm font-semibold text-zinc-700">
-                Additional notes
-              </h3>
-
-              <div className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-zinc-200 bg-zinc-50 p-4 text-sm leading-relaxed text-zinc-700">
-                {detailText(
-                  details.notes
-                )}
-              </div>
-            </div>
-          </>
-        )}
+        <Pagination
+          filters={filters}
+          page={result.page}
+          totalPages={result.totalPages}
+          total={result.total}
+          displayed={result.orders.length}
+        />
       </section>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <section className="premium-card p-6">
-          <h2 className="text-lg font-bold text-zinc-900">
-            Original resume
-          </h2>
+      <details className="premium-card mt-6 p-5">
+        <summary className="cursor-pointer text-sm font-semibold text-zinc-700">
+          Order information and privacy
+        </summary>
 
-          <dl className="mt-5 grid gap-5">
-            <Detail
-              label="File name"
-              value={
-                order.resume_name ??
-                "Not available"
-              }
-            />
-
-            <Detail
-              label="File type"
-              value={
-                order.resume_type ??
-                "Not available"
-              }
-            />
-
-            <Detail
-              label="File availability"
-              value={
-                order.has_resume
-                  ? "Available"
-                  : "No file available"
-              }
-            />
-          </dl>
-
-          {canDownloadResume ? (
-            <div className="mt-6">
-              <a
-                href={resumeDownloadUrl}
-                download
-                className="btn-secondary inline-flex"
-              >
-                Download original resume
-              </a>
-
-              <p className="mt-3 text-xs leading-relaxed text-zinc-500">
-                Customer files contain personal
-                information. Download only for
-                authorized resume processing.
-              </p>
-            </div>
-          ) : (
-            <div className="mt-6 rounded-lg border border-zinc-200 bg-zinc-50 p-4">
-              <p className="text-sm text-zinc-500">
-                {!paymentConfirmed
-                  ? "Resume download is unavailable until payment is confirmed."
-                  : !order.has_resume
-                    ? "The resume has not been uploaded or is no longer retained."
-                    : "Resume download is unavailable for the current order status."}
-              </p>
-            </div>
-          )}
-        </section>
-
-        <section className="premium-card p-6">
-          <h2 className="text-lg font-bold text-zinc-900">
-            Completed resume
-          </h2>
-
-          <dl className="mt-5 grid gap-5">
-            <Detail
-              label="File name"
-              value={
-                order.delivery_name ??
-                "Not available"
-              }
-            />
-
-            <Detail
-              label="File type"
-              value={
-                order.delivery_type ??
-                "Not available"
-              }
-            />
-
-            <Detail
-              label="File availability"
-              value={
-                order.has_delivery
-                  ? "Available"
-                  : "No file available"
-              }
-            />
-          </dl>
-
-          <p className="mt-6 text-sm text-zinc-500">
-            Completed resume upload and delivery
-            will be available once the delivery
-            system is configured.
+        <div className="mt-4 space-y-3 text-sm leading-relaxed text-zinc-500">
+          <p>
+            Summary counts cover all retained records and
+            are not affected by search filters.
           </p>
-        </section>
-      </div>
 
-      <AdminOrderActions
-        key={`${order.id}:${order.status}`}
-        orderId={order.id}
-        status={order.status}
-        hasResume={order.has_resume}
-        paymentConfirmed={paymentConfirmed}
-        submissionConfirmed={submissionConfirmed}
-      />
+          <p>
+            Privacy-deleted records are excluded from
+            active service queues. Recorded payments
+            remain included in financial counts.
+          </p>
 
-      <section className="premium-card mt-6 p-6">
-        <h2 className="text-lg font-bold text-zinc-900">
-          Order timeline
-        </h2>
+          <p>
+            Payment and service categories overlap and
+            should not be added together.
+          </p>
 
-        <div className="mt-5 space-y-5">
-          {[
-            {
-              label: "Order created",
-              value: order.created_at,
-            },
-            {
-              label: "Terms accepted",
-              value: order.terms_accepted_at,
-            },
-            {
-              label: "Payment confirmed",
-              value: order.paid_at,
-            },
-            {
-              label: "Resume submitted",
-              value: order.submitted_at,
-            },
-            {
-              label: "Resume delivered",
-              value: order.delivered_at,
-            },
-          ].map((item) => (
-            <div
-              key={item.label}
-              className="flex items-start gap-4"
-            >
-              <span
-                aria-hidden="true"
-                className={
-                  "mt-1 h-3 w-3 shrink-0 rounded-full " +
-                  (item.value
-                    ? "bg-green-500"
-                    : "bg-zinc-300")
-                }
-              />
+          <p>
+            Recorded payments may include development
+            and sandbox transactions. They do not
+            represent independently reconciled bank
+            settlements or net revenue after refunds.
+          </p>
 
-              <div>
-                <p className="text-sm font-semibold text-zinc-900">
-                  {item.label}
-                </p>
+          <p>
+            WhatsApp contact and delivery indicators
+            represent recorded workflow events, not
+            independently verified message delivery.
+          </p>
 
-                <p className="mt-1 text-xs text-zinc-500">
-                  {formatDate(item.value)}
-                </p>
-              </div>
-            </div>
-          ))}
+          <p>
+            Search using order references or IDs.
+            Customer information must only be accessed
+            for authorized processing and support.
+          </p>
+
+          <p>
+            All timestamps are displayed in UTC.
+          </p>
         </div>
-      </section>
+      </details>
     </main>
   );
 }
 
-export default function AdminOrderDetailsPage({
-  params,
+export default function AdminOrdersPage({
+  searchParams,
 }: {
-  params: Promise<{ id: string }>;
+  searchParams: Promise<SearchParams>;
 }) {
   return (
     <Suspense
       fallback={
-        <p className="p-10 text-center text-sm text-zinc-500">
-          Loading order details...
-        </p>
+        <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+          <h1 className="text-3xl font-extrabold text-zinc-900">
+            Orders
+          </h1>
+
+          <p className="mt-4 text-sm text-zinc-500">
+            Loading order management...
+          </p>
+        </main>
       }
     >
-      <OrderDetails params={params} />
+      <OrdersContent searchParams={searchParams} />
     </Suspense>
   );
 }

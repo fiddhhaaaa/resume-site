@@ -3,6 +3,10 @@ import { db } from "@/lib/db";
 import { allow } from "@/lib/rate-limit";
 
 import {
+  isPrepaidAvailable,
+} from "@/config/payment-availability";
+
+import {
   isRazorpaySandboxEnabled,
   getRazorpayConfig,
   razorpayRequest,
@@ -16,6 +20,8 @@ import {
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{20,64}$/;
 
+const MAX_BODY_BYTES = 4096;
+
 const COMPLETED_STATUSES = [
   "paid",
   "submitted",
@@ -23,17 +29,25 @@ const COMPLETED_STATUSES = [
   "delivered",
 ];
 
+// --------------------------------------------------
+// TYPES
+// --------------------------------------------------
+
 type LocalOrder = {
   id: string;
   token: string;
   name: string;
-  email: string;
+  email: string | null;
+  phone_number: string | null;
   country: string;
   currency: string;
   amount: number;
+  payment_option: string;
   provider: string;
   provider_order_id: string | null;
+  provider_ref: string | null;
   status: string;
+  paid_at: Date | string | null;
 };
 
 type RazorpayOrder = {
@@ -60,6 +74,10 @@ type RazorpayPaymentsResponse = {
   items: RazorpayPayment[];
 };
 
+// --------------------------------------------------
+// RESPONSE HELPER
+// --------------------------------------------------
+
 function reply(
   body: Record<string, unknown>,
   status: number
@@ -68,12 +86,130 @@ function reply(
     status,
     headers: {
       "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }
 
+// --------------------------------------------------
+// ORDER VALIDATION
+// --------------------------------------------------
+
+function isDeletedOrder(
+  order: LocalOrder
+): boolean {
+  return (
+    typeof order.email === "string" &&
+    order.email
+      .toLowerCase()
+      .endsWith("@deleted.invalid")
+  );
+}
+
+function isEligibleProvider(
+  order: LocalOrder
+): boolean {
+  return (
+    order.provider === "razorpay" &&
+    order.country === "IN" &&
+    order.currency === "INR"
+  );
+}
+
+function isConfirmedOrder(
+  order: LocalOrder
+): boolean {
+  return (
+    isEligibleProvider(order) &&
+    order.paid_at !== null &&
+    isRazorpayOrderId(
+      order.provider_order_id
+    ) &&
+    isRazorpayPaymentId(
+      order.provider_ref
+    ) &&
+    Number.isSafeInteger(order.amount) &&
+    order.amount > 0 &&
+    COMPLETED_STATUSES.includes(
+      order.status
+    )
+  );
+}
+
+function isPendingOrder(
+  order: LocalOrder
+): boolean {
+  return (
+    order.status === "pending" &&
+    order.paid_at === null &&
+    order.provider_ref === null
+  );
+}
+
+function matchesOriginalOrder(
+  original: LocalOrder,
+  current: LocalOrder
+): boolean {
+  return (
+    current.id === original.id &&
+    current.token === original.token &&
+    isEligibleProvider(current) &&
+    current.provider === original.provider &&
+    current.country === original.country &&
+    current.currency === original.currency &&
+    current.amount === original.amount &&
+    current.provider_order_id ===
+      original.provider_order_id
+  );
+}
+
+// --------------------------------------------------
+// DATABASE LOOKUP
+// --------------------------------------------------
+
+async function findOrder(
+  token: string
+): Promise<LocalOrder | null> {
+  const sql = db();
+
+  const rows = await sql<LocalOrder[]>`
+    select
+      id,
+      token,
+      name,
+      email,
+      phone_number,
+      country,
+      currency,
+      amount,
+      payment_option,
+      provider,
+      provider_order_id,
+      provider_ref,
+      status,
+      paid_at
+
+    from public.orders
+
+    where token = ${token}
+
+    limit 1
+  `;
+
+  return rows[0] ?? null;
+}
+
+// --------------------------------------------------
+// PAYMENT RETRY ENDPOINT
+// --------------------------------------------------
+
 export async function POST(req: Request) {
   try {
+    // --------------------------------------------------
+    // 1. Preserve sandbox-only restrictions.
+    // --------------------------------------------------
+
     if (!isRazorpaySandboxEnabled()) {
       return reply(
         {
@@ -86,12 +222,47 @@ export async function POST(req: Request) {
 
     const { keyId } = getRazorpayConfig();
 
+    // --------------------------------------------------
+    // 2. Validate the request origin.
+    // --------------------------------------------------
+
+    const base = process.env.SITE_URL;
+
+    if (!base) {
+      throw new Error(
+        "SITE_URL is not set"
+      );
+    }
+
+    const expectedOrigin =
+      new URL(base).origin;
+
+    if (
+      req.headers.get("origin") !==
+      expectedOrigin
+    ) {
+      return reply(
+        {
+          error:
+            "Invalid payment retry request.",
+        },
+        403
+      );
+    }
+
+    // --------------------------------------------------
+    // 3. Apply strict rate limiting.
+    // --------------------------------------------------
+
     if (
       !(await allow(
         req,
         "razorpay-retry",
         10,
-        3600
+        3600,
+        {
+          failClosed: true,
+        }
       ))
     ) {
       return reply(
@@ -103,14 +274,134 @@ export async function POST(req: Request) {
       );
     }
 
-    const raw = await req.text();
+    // --------------------------------------------------
+    // 4. Validate request content type.
+    // --------------------------------------------------
 
-    if (Buffer.byteLength(raw) > 4096) {
+    const contentType =
+      req.headers.get("content-type") ?? "";
+
+    if (
+      contentType
+        .split(";")[0]
+        .trim()
+        .toLowerCase() !==
+      "application/json"
+    ) {
       return reply(
-        { error: "Invalid request." },
-        413
+        {
+          error:
+            "Invalid request format.",
+        },
+        415
       );
     }
+
+    // --------------------------------------------------
+    // 5. Limit the request body size.
+    // --------------------------------------------------
+
+    const contentLength =
+      req.headers.get("content-length");
+
+    if (contentLength !== null) {
+      if (
+        !/^\d+$/.test(contentLength) ||
+        !Number.isSafeInteger(
+          Number(contentLength)
+        )
+      ) {
+        return reply(
+          {
+            error:
+              "Invalid request length.",
+          },
+          400
+        );
+      }
+
+      if (
+        Number(contentLength) >
+        MAX_BODY_BYTES
+      ) {
+        return reply(
+          {
+            error:
+              "Request is too large.",
+          },
+          413
+        );
+      }
+    }
+
+    const reader = req.body?.getReader();
+
+    if (!reader) {
+      return reply(
+        {
+          error: "Invalid request.",
+        },
+        400
+      );
+    }
+
+    const chunks: Uint8Array[] = [];
+
+    let receivedBytes = 0;
+
+    try {
+      while (true) {
+        const { done, value } =
+          await reader.read();
+
+        if (done) {
+          break;
+        }
+
+        receivedBytes += value.byteLength;
+
+        if (
+          receivedBytes > MAX_BODY_BYTES
+        ) {
+          await reader.cancel().catch(
+            () => undefined
+          );
+
+          return reply(
+            {
+              error:
+                "Request is too large.",
+            },
+            413
+          );
+        }
+
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    if (
+      contentLength !== null &&
+      Number(contentLength) !== receivedBytes
+    ) {
+      return reply(
+        {
+          error:
+            "Invalid request length.",
+        },
+        400
+      );
+    }
+
+    const raw = Buffer.concat(
+      chunks
+    ).toString("utf8");
+
+    // --------------------------------------------------
+    // 6. Parse the request.
+    // --------------------------------------------------
 
     let body: Record<string, unknown>;
 
@@ -123,7 +414,9 @@ export async function POST(req: Request) {
         Array.isArray(parsed)
       ) {
         return reply(
-          { error: "Invalid request." },
+          {
+            error: "Invalid request.",
+          },
           400
         );
       }
@@ -131,10 +424,16 @@ export async function POST(req: Request) {
       body = parsed;
     } catch {
       return reply(
-        { error: "Invalid request." },
+        {
+          error: "Invalid request.",
+        },
         400
       );
     }
+
+    // --------------------------------------------------
+    // 7. Validate the private order token.
+    // --------------------------------------------------
 
     const token = body.token;
 
@@ -151,46 +450,25 @@ export async function POST(req: Request) {
       );
     }
 
-    const base = process.env.SITE_URL;
+    // --------------------------------------------------
+    // 8. Retrieve the existing order.
+    // --------------------------------------------------
 
-    if (!base) {
-      throw new Error(
-        "SITE_URL is not set"
-      );
-    }
+    const order = await findOrder(token);
 
-    const sql = db();
-
-    const rows = await sql<LocalOrder[]>`
-      select
-        id,
-        token,
-        name,
-        email,
-        country,
-        currency,
-        amount,
-        provider,
-        provider_order_id,
-        status
-      from orders
-      where token = ${token}
-      limit 1`;
-
-    const order = rows[0];
-
-    if (!order) {
+    if (
+      !order ||
+      isDeletedOrder(order)
+    ) {
       return reply(
-        { error: "Order not found." },
+        {
+          error: "Order not found.",
+        },
         404
       );
     }
 
-    if (
-      order.provider !== "razorpay" ||
-      order.country !== "IN" ||
-      order.currency !== "INR"
-    ) {
+    if (!isEligibleProvider(order)) {
       return reply(
         {
           error:
@@ -201,15 +479,26 @@ export async function POST(req: Request) {
     }
 
     const orderUrl = new URL(
-      "/order/" + order.token,
+      `/order/${order.token}`,
       base
     ).toString();
 
-    if (
-      COMPLETED_STATUSES.includes(
-        order.status
-      )
-    ) {
+    // --------------------------------------------------
+    // 9. Check whether payment has
+    // already been confirmed.
+    //
+    // A confirmed order must have:
+    // - A completed service status
+    // - A recorded payment timestamp
+    // - A valid Razorpay order ID
+    // - A valid Razorpay payment reference
+    // - A valid positive payment amount
+    //
+    // Existing confirmed payments remain
+    // independent of launch availability.
+    // --------------------------------------------------
+
+    if (isConfirmedOrder(order)) {
       return reply(
         {
           status: "paid",
@@ -219,11 +508,16 @@ export async function POST(req: Request) {
       );
     }
 
-    if (order.status !== "pending") {
+    // Reject inconsistent payment states.
+    //
+    // Pending orders must not already
+    // contain a recorded payment reference.
+
+    if (!isPendingOrder(order)) {
       return reply(
         {
           error:
-            "This order cannot be retried. Please contact support.",
+            "This order requires review. Please contact support before making another payment.",
         },
         409
       );
@@ -242,6 +536,13 @@ export async function POST(req: Request) {
       );
     }
 
+    // --------------------------------------------------
+    // 10. Reuse the existing Razorpay order.
+    //
+    // Never create another remote order
+    // from the payment retry endpoint.
+    // --------------------------------------------------
+
     const orderId =
       order.provider_order_id;
 
@@ -255,33 +556,87 @@ export async function POST(req: Request) {
       );
     }
 
+    // --------------------------------------------------
+    // 11. Retrieve existing payments.
+    // --------------------------------------------------
+
     const payments =
       await razorpayRequest<RazorpayPaymentsResponse>(
-        "/orders/" + orderId + "/payments",
+        `/orders/${orderId}/payments`,
         "GET"
       );
 
     if (
+      !payments ||
       payments.entity !== "collection" ||
-      !Array.isArray(payments.items)
+      !Array.isArray(payments.items) ||
+      !Number.isSafeInteger(payments.count) ||
+      payments.count < 0 ||
+      payments.count !== payments.items.length
     ) {
       throw new Error(
         "Invalid Razorpay payments response"
       );
     }
 
-    let paymentInProgress = false;
+    // Validate the entire collection
+    // before processing any payment.
+    //
+    // Never return early for a captured
+    // payment while later associations
+    // remain unvalidated.
+
+    const seenPaymentIds = new Set<string>();
 
     for (const payment of payments.items) {
       if (
+        !payment ||
         !isRazorpayPaymentId(payment.id) ||
-        payment.order_id !== orderId
+        payment.order_id !== orderId ||
+        typeof payment.status !== "string" ||
+        typeof payment.captured !== "boolean" ||
+        seenPaymentIds.has(payment.id)
       ) {
         throw new Error(
           "Invalid Razorpay payment association"
         );
       }
 
+      seenPaymentIds.add(payment.id);
+    }
+
+    // Multiple captured payments require
+    // manual review rather than selecting
+    // one arbitrarily.
+
+    const capturedPayments =
+      payments.items.filter(
+        (payment) =>
+          payment.status === "captured" &&
+          payment.captured === true
+      );
+
+    if (capturedPayments.length > 1) {
+      return reply(
+        {
+          error:
+            "Multiple captured payments require review. Please do not pay again.",
+        },
+        409
+      );
+    }
+
+    let paymentInProgress = false;
+
+    // --------------------------------------------------
+    // 12. Recover captured payments.
+    //
+    // Do not prevent recovery of money
+    // already collected because a new
+    // payment workflow is unavailable.
+    // --------------------------------------------------
+
+    for (const payment of payments.items) {
       if (
         payment.status === "captured" &&
         payment.captured === true
@@ -296,6 +651,43 @@ export async function POST(req: Request) {
           result === "paid" ||
           result === "already_paid"
         ) {
+          const confirmed =
+            await findOrder(token);
+
+          if (
+            !confirmed ||
+            isDeletedOrder(confirmed)
+          ) {
+            return reply(
+              {
+                error: "Order not found.",
+              },
+              404
+            );
+          }
+
+          // Verify that the latest local
+          // order still represents the
+          // exact payment just confirmed.
+
+          if (
+            !matchesOriginalOrder(
+              order,
+              confirmed
+            ) ||
+            confirmed.provider_ref !==
+              payment.id ||
+            !isConfirmedOrder(confirmed)
+          ) {
+            return reply(
+              {
+                error:
+                  "Payment confirmation requires review. Please do not pay again.",
+              },
+              409
+            );
+          }
+
           return reply(
             {
               status: "paid",
@@ -314,7 +706,13 @@ export async function POST(req: Request) {
         );
       }
 
-      if (payment.status !== "failed") {
+      // Only clearly failed and
+      // uncaptured payments permit retry.
+
+      if (
+        payment.status !== "failed" ||
+        payment.captured !== false
+      ) {
         paymentInProgress = true;
       }
     }
@@ -331,18 +729,31 @@ export async function POST(req: Request) {
       );
     }
 
+    // --------------------------------------------------
+    // 13. Validate the remote order.
+    // --------------------------------------------------
+
     const remoteOrder =
       await razorpayRequest<RazorpayOrder>(
-        "/orders/" + orderId,
+        `/orders/${orderId}`,
         "GET"
       );
 
     if (
+      !remoteOrder ||
       remoteOrder.id !== orderId ||
       remoteOrder.entity !== "order" ||
       remoteOrder.amount !== order.amount ||
       remoteOrder.currency !== order.currency ||
-      remoteOrder.receipt !== order.id
+      remoteOrder.receipt !== order.id ||
+      !Number.isSafeInteger(
+        remoteOrder.amount_paid
+      ) ||
+      !Number.isSafeInteger(
+        remoteOrder.amount_due
+      ) ||
+      remoteOrder.amount_paid < 0 ||
+      remoteOrder.amount_due < 0
     ) {
       return reply(
         {
@@ -384,33 +795,44 @@ export async function POST(req: Request) {
       );
     }
 
-    const latest = await sql<
-      {
-        status: string;
-        provider_order_id: string | null;
-      }[]
-    >`
-      select
-        status,
-        provider_order_id
-      from orders
-      where id = ${order.id}
-      limit 1`;
+    // --------------------------------------------------
+    // 14. Retrieve the latest local order.
+    //
+    // Check the private token again in
+    // case the order has changed or
+    // customer data has been deleted.
+    // --------------------------------------------------
 
-    const current = latest[0];
+    const current = await findOrder(token);
 
-    if (!current) {
+    if (
+      !current ||
+      isDeletedOrder(current)
+    ) {
       return reply(
-        { error: "Order not found." },
+        {
+          error: "Order not found.",
+        },
         404
       );
     }
 
     if (
-      COMPLETED_STATUSES.includes(
-        current.status
+      !matchesOriginalOrder(
+        order,
+        current
       )
     ) {
+      return reply(
+        {
+          error:
+            "Order information has changed. Please contact support.",
+        },
+        409
+      );
+    }
+
+    if (isConfirmedOrder(current)) {
       return reply(
         {
           status: "paid",
@@ -420,10 +842,11 @@ export async function POST(req: Request) {
       );
     }
 
-    if (
-      current.status !== "pending" ||
-      current.provider_order_id !== orderId
-    ) {
+    // Recheck both payment timestamp
+    // and payment reference before
+    // allowing another checkout attempt.
+
+    if (!isPendingOrder(current)) {
       return reply(
         {
           error:
@@ -433,26 +856,90 @@ export async function POST(req: Request) {
       );
     }
 
+    // --------------------------------------------------
+    // 15. Enforce stored payment option.
+    //
+    // This endpoint currently supports
+    // prepaid Razorpay checkout only.
+    //
+    // Never trust a payment option
+    // supplied by the browser.
+    //
+    // Both the original and latest
+    // database records must be prepaid.
+    //
+    // Existing captured payment recovery
+    // has already been handled above.
+    // --------------------------------------------------
+
+    if (
+      order.payment_option !== "prepaid" ||
+      current.payment_option !== "prepaid"
+    ) {
+      return reply(
+        {
+          error:
+            "Payment retry is unavailable for this payment option. Please contact support.",
+        },
+        409
+      );
+    }
+
+    // --------------------------------------------------
+    // 16. Enforce payment retry availability.
+    //
+    // Apply launch protection only after
+    // checking for existing captured payments.
+    //
+    // Disabling new payment attempts must
+    // never prevent payment recovery.
+    //
+    // Razorpay currently supports India
+    // sandbox checkout only.
+    // --------------------------------------------------
+
+    if (!isPrepaidAvailable("IN")) {
+      return reply(
+        {
+          error:
+            "New payment attempts are currently unavailable. You can still check your existing payment status.",
+        },
+        503
+      );
+    }
+
+    // --------------------------------------------------
+    // 17. Return checkout information.
+    //
+    // Email can be null.
+    // WhatsApp number can be null
+    // for existing legacy orders.
+    //
+    // Checkout credentials are returned
+    // only when retry is permitted.
+    // --------------------------------------------------
+
     return reply(
       {
         status: "retry",
         provider: "razorpay",
         keyId,
         orderId,
-        amount: order.amount,
-        currency: order.currency,
-        name: order.name,
-        email: order.email,
+        amount: current.amount,
+        currency: current.currency,
+        name: current.name,
+        email: current.email,
+        phoneNumber: current.phone_number,
         url: orderUrl,
       },
       200
     );
-  } catch (error) {
+  } catch {
+    // Do not log customer information,
+    // private tokens or payment secrets.
+
     console.error(
-      "Razorpay retry error:",
-      error instanceof Error
-        ? error.message
-        : "unknown"
+      "Razorpay payment retry failed."
     );
 
     return reply(
