@@ -1,3 +1,4 @@
+
 import "server-only";
 
 import {
@@ -6,7 +7,14 @@ import {
 
 import type {
   CountryCode,
+  PaymentOption,
 } from "@/config/prices";
+
+import {
+  assertValidPaymentOption,
+  assertCheckoutAvailable,
+  assertStoredCheckoutAmount,
+} from "@/lib/payments/checkout-policy";
 
 import { markOrderPaid } from "@/lib/orders";
 import { db } from "@/lib/db";
@@ -45,6 +53,7 @@ export type PaymentOrder = {
   currency: string;
   amount: number;
   provider: PaymentProvider;
+  paymentOption?: PaymentOption;
 };
 
 export type CheckoutResult =
@@ -69,18 +78,56 @@ export type CheckoutResult =
       url: string;
     };
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const TOKEN_RE =
+  /^[A-Za-z0-9_-]{20,64}$/;
+
+// --------------------------------------------------
+// PAYMENT OPTION RESOLUTION
+// --------------------------------------------------
+
+function getOrderPaymentOption(
+  order: PaymentOrder
+): PaymentOption {
+  const paymentOption =
+    order.paymentOption === undefined
+      ? "prepaid"
+      : order.paymentOption;
+
+  assertValidPaymentOption(paymentOption);
+
+  return paymentOption;
+}
+
 // --------------------------------------------------
 // PAYMENT LAUNCH PROTECTION
 // --------------------------------------------------
 
-function assertPrepaidAvailable(
-  country: CountryCode
+function assertOrderCheckoutAvailable(
+  country: CountryCode,
+  paymentOption: PaymentOption
 ): void {
-  if (!isPrepaidAvailable(country)) {
-    throw new Error(
-      "Prepaid checkout is currently unavailable."
-    );
+  assertValidPaymentOption(paymentOption);
+
+  // Preserve the existing prepaid behavior
+  // and error messages.
+
+  if (paymentOption === "prepaid") {
+    if (!isPrepaidAvailable(country)) {
+      throw new Error(
+        "Prepaid checkout is currently unavailable."
+      );
+    }
+
+    return;
   }
+
+  assertCheckoutAvailable(
+    country,
+    paymentOption
+  );
 }
 
 // --------------------------------------------------
@@ -88,23 +135,27 @@ function assertPrepaidAvailable(
 // --------------------------------------------------
 
 export function resolvePaymentProvider(
-  country: CountryCode
+  country: CountryCode,
+  paymentOption: PaymentOption = "prepaid"
 ): PaymentProvider {
-  // All new checkout creation must respect
-  // centralized implementation readiness
-  // and launch controls.
+  assertOrderCheckoutAvailable(
+    country,
+    paymentOption
+  );
 
-  assertPrepaidAvailable(country);
-
-  // --------------------------------------------------
   // INDIA PAYMENT PROVIDERS
-  // --------------------------------------------------
 
   if (country === "IN") {
     const provider =
       process.env.PAYMENT_PROVIDER;
 
     if (provider === "dev") {
+      if (paymentOption !== "prepaid") {
+        throw new Error(
+          "Development payments are not permitted for pay-after orders."
+        );
+      }
+
       if (
         process.env.NODE_ENV === "production" ||
         process.env.VERCEL_ENV === "production"
@@ -130,18 +181,9 @@ export function resolvePaymentProvider(
     );
   }
 
-  // --------------------------------------------------
   // UAE PAYMENT PROVIDER
-  // --------------------------------------------------
 
   if (country === "AE") {
-    // Stripe is independent of the India
-    // PAYMENT_PROVIDER environment variable.
-    //
-    // UAE checkout remains blocked by centralized
-    // implementation readiness until verification
-    // and recovery have been completed.
-
     assertStripeSandboxEnabled();
 
     getStripeConfig();
@@ -155,18 +197,119 @@ export function resolvePaymentProvider(
 }
 
 // --------------------------------------------------
+// PAY-AFTER ORDER ELIGIBILITY
+// --------------------------------------------------
+
+// A pay-after payment must be linked to an
+// existing service request.
+//
+// The original quoted amount is authoritative.
+//
+// This check must happen before contacting
+// an external payment provider.
+
+async function assertPayAfterOrderEligible(
+  order: PaymentOrder
+): Promise<void> {
+  if (
+    !UUID_RE.test(order.id) ||
+    !TOKEN_RE.test(order.token)
+  ) {
+    throw new Error(
+      "Invalid pay-after order reference."
+    );
+  }
+
+  if (
+    order.provider === "dev" ||
+    getOrderPaymentOption(order) !== "pay_after"
+  ) {
+    throw new Error(
+      "Invalid pay-after payment configuration."
+    );
+  }
+
+  assertStoredCheckoutAmount({
+    country: order.country,
+    currency: order.currency,
+    amount: order.amount,
+    paymentOption: "pay_after",
+  });
+
+  const sql = db();
+
+  const eligible = await sql<
+    { id: string }[]
+  >`
+    select o.id
+
+    from public.orders o
+
+    inner join public.service_requests sr
+      on sr.order_id = o.id
+
+    where o.id = ${order.id}::uuid
+
+      and o.token = ${order.token}
+
+      and o.provider = ${order.provider}
+
+      and o.country = ${order.country}
+
+      and o.currency = ${order.currency}
+
+      and o.amount = ${order.amount}
+
+      and o.payment_option = 'pay_after'
+
+      and o.status = 'pending'
+
+      and o.paid_at is null
+
+      and o.provider_ref is null
+
+      and o.provider_order_id is null
+
+      and o.email is not distinct from
+        ${order.email}::text
+
+      and lower(coalesce(o.email, ''))
+        not like '%@deleted.invalid'
+
+      and sr.payment_option = 'pay_after'
+
+      and sr.status = 'awaiting_payment'
+
+      and sr.country = o.country
+
+      and sr.currency = o.currency
+
+      and sr.amount = o.amount
+
+    limit 2
+  `;
+
+  if (eligible.length !== 1) {
+    throw new Error(
+      "Order is not eligible for pay-after checkout."
+    );
+  }
+}
+
+// --------------------------------------------------
 // CREATE CHECKOUT
 // --------------------------------------------------
 
 export async function createCheckout(
   order: PaymentOrder
 ): Promise<CheckoutResult> {
-  // Independently enforce launch controls.
-  //
-  // Do not rely exclusively on the API
-  // route or frontend availability checks.
+  const paymentOption =
+    getOrderPaymentOption(order);
 
-  assertPrepaidAvailable(order.country);
+  assertOrderCheckoutAvailable(
+    order.country,
+    paymentOption
+  );
 
   const siteUrl = process.env.SITE_URL;
 
@@ -177,7 +320,8 @@ export async function createCheckout(
   }
 
   const provider = resolvePaymentProvider(
-    order.country
+    order.country,
+    paymentOption
   );
 
   if (provider !== order.provider) {
@@ -186,28 +330,24 @@ export async function createCheckout(
     );
   }
 
-  if (
-    !Number.isSafeInteger(order.amount) ||
-    order.amount <= 0
-  ) {
-    throw new Error(
-      "Invalid payment amount."
+  assertStoredCheckoutAmount({
+    country: order.country,
+    currency: order.currency,
+    amount: order.amount,
+    paymentOption,
+  });
+
+  if (paymentOption === "pay_after") {
+    await assertPayAfterOrderEligible(order);
+
+    assertOrderCheckoutAvailable(
+      order.country,
+      paymentOption
     );
   }
 
-  if (
-    (order.country === "IN" &&
-      order.currency !== "INR") ||
-    (order.country === "AE" &&
-      order.currency !== "AED")
-  ) {
-    throw new Error(
-      "Invalid payment currency."
-    );
-  }
-
-  // Explicit provider dispatch prevents
-  // unintended fallback to another gateway.
+  // Explicit provider dispatch.
+  // Never fall back to another gateway.
 
   switch (provider) {
     case "dev":
@@ -243,10 +383,13 @@ async function razorpayCheckout(
   order: PaymentOrder,
   siteUrl: string
 ): Promise<CheckoutResult> {
-  // Final protection before contacting
-  // the external payment gateway.
+  const paymentOption =
+    getOrderPaymentOption(order);
 
-  assertPrepaidAvailable(order.country);
+  assertOrderCheckoutAvailable(
+    order.country,
+    paymentOption
+  );
 
   assertRazorpaySandboxEnabled();
 
@@ -262,6 +405,24 @@ async function razorpayCheckout(
 
   const { keyId } = getRazorpayConfig();
 
+  const sql = db();
+
+  // Preserve the original prepaid path.
+  //
+  // Pay-after additionally checks the linked
+  // service request before remote creation.
+
+  if (paymentOption === "pay_after") {
+    await assertPayAfterOrderEligible(order);
+
+    assertOrderCheckoutAvailable(
+      order.country,
+      paymentOption
+    );
+
+    assertRazorpaySandboxEnabled();
+  }
+
   const remoteOrder =
     await createRazorpayOrder({
       id: order.id,
@@ -269,48 +430,109 @@ async function razorpayCheckout(
       currency: order.currency,
     });
 
-  const sql = db();
+  const updated =
+    paymentOption === "prepaid"
+      ? await sql<{ id: string }[]>`
+          update public.orders
 
-  const updated = await sql<
-    { id: string }[]
-  >`
-    update public.orders
+          set
+            provider_order_id = ${remoteOrder.id}
 
-    set
-      provider_order_id = ${remoteOrder.id}
+          where id = ${order.id}::uuid
 
-    where id = ${order.id}::uuid
+            and token = ${order.token}
 
-      and token = ${order.token}
+            and provider = 'razorpay'
 
-      and provider = 'razorpay'
+            and country = 'IN'
 
-      and country = 'IN'
+            and payment_option = 'prepaid'
 
-      and payment_option = 'prepaid'
+            and status = 'pending'
 
-      and status = 'pending'
+            and paid_at is null
 
-      and paid_at is null
+            and provider_ref is null
 
-      and provider_ref is null
+            and provider_order_id is null
 
-      and provider_order_id is null
+            and amount = ${order.amount}
 
-      and amount = ${order.amount}
+            and currency = ${order.currency}
 
-      and currency = ${order.currency}
+            and lower(coalesce(email, ''))
+              not like '%@deleted.invalid'
 
-      and lower(coalesce(email, ''))
-        not like '%@deleted.invalid'
+          returning id
+        `
+      : await sql<{ id: string }[]>`
+          update public.orders o
 
-    returning id
-  `;
+          set
+            provider_order_id = ${remoteOrder.id}
+
+          where o.id = ${order.id}::uuid
+
+            and o.token = ${order.token}
+
+            and o.provider = 'razorpay'
+
+            and o.country = 'IN'
+
+            and o.currency = 'INR'
+
+            and o.payment_option = 'pay_after'
+
+            and o.status = 'pending'
+
+            and o.paid_at is null
+
+            and o.provider_ref is null
+
+            and o.provider_order_id is null
+
+            and o.amount = ${order.amount}
+
+            and o.email is not distinct from
+              ${order.email}::text
+
+            and lower(coalesce(o.email, ''))
+              not like '%@deleted.invalid'
+
+            and exists (
+              select 1
+
+              from public.service_requests sr
+
+              where sr.order_id = o.id
+
+                and sr.payment_option = 'pay_after'
+
+                and sr.status = 'awaiting_payment'
+
+                and sr.country = o.country
+
+                and sr.currency = o.currency
+
+                and sr.amount = o.amount
+            )
+
+          returning o.id
+        `;
 
   if (updated.length !== 1) {
     throw new Error(
       "Unable to associate the payment with the order."
     );
+  }
+
+  if (paymentOption === "pay_after") {
+    assertOrderCheckoutAvailable(
+      order.country,
+      paymentOption
+    );
+
+    assertRazorpaySandboxEnabled();
   }
 
   const orderUrl = new URL(
@@ -320,13 +542,21 @@ async function razorpayCheckout(
 
   return {
     provider: "razorpay",
+
     keyId,
+
     orderId: remoteOrder.id,
+
     amount: order.amount,
+
     currency: order.currency,
+
     name: order.name,
+
     email: order.email,
+
     phoneNumber: order.phoneNumber ?? null,
+
     url: orderUrl,
   };
 }
@@ -339,10 +569,13 @@ async function stripeCheckout(
   order: PaymentOrder,
   siteUrl: string
 ): Promise<CheckoutResult> {
-  // Independently enforce centralized
-  // launch protection and sandbox mode.
+  const paymentOption =
+    getOrderPaymentOption(order);
 
-  assertPrepaidAvailable(order.country);
+  assertOrderCheckoutAvailable(
+    order.country,
+    paymentOption
+  );
 
   assertStripeSandboxEnabled();
 
@@ -361,127 +594,195 @@ async function stripeCheckout(
   const sql = db();
 
   // --------------------------------------------------
-  // 1. Verify local order eligibility before
-  // contacting the external payment gateway.
+  // 1. Verify local order eligibility.
   // --------------------------------------------------
 
-  const eligible = await sql<
-    { id: string }[]
-  >`
-    select id
+  if (paymentOption === "prepaid") {
+    const eligible = await sql<
+      { id: string }[]
+    >`
+      select id
 
-    from public.orders
+      from public.orders
 
-    where id = ${order.id}::uuid
+      where id = ${order.id}::uuid
 
-      and token = ${order.token}
+        and token = ${order.token}
 
-      and provider = 'stripe'
+        and provider = 'stripe'
 
-      and country = 'AE'
+        and country = 'AE'
 
-      and currency = 'AED'
+        and currency = 'AED'
 
-      and amount = ${order.amount}
+        and amount = ${order.amount}
 
-      and payment_option = 'prepaid'
+        and payment_option = 'prepaid'
 
-      and status = 'pending'
+        and status = 'pending'
 
-      and paid_at is null
+        and paid_at is null
 
-      and provider_ref is null
+        and provider_ref is null
 
-      and provider_order_id is null
+        and provider_order_id is null
 
-      and email is not distinct from
-        ${order.email}::text
+        and email is not distinct from
+          ${order.email}::text
 
-      and lower(coalesce(email, ''))
-        not like '%@deleted.invalid'
+        and lower(coalesce(email, ''))
+          not like '%@deleted.invalid'
 
-    limit 1
-  `;
+      limit 1
+    `;
 
-  if (eligible.length !== 1) {
-    throw new Error(
-      "Order is not eligible for Stripe checkout."
-    );
+    if (eligible.length !== 1) {
+      throw new Error(
+        "Order is not eligible for Stripe checkout."
+      );
+    }
+  } else {
+    await assertPayAfterOrderEligible(order);
   }
 
   // --------------------------------------------------
   // 2. Recheck launch protection.
   // --------------------------------------------------
 
-  assertPrepaidAvailable(order.country);
+  assertOrderCheckoutAvailable(
+    order.country,
+    paymentOption
+  );
 
   assertStripeSandboxEnabled();
 
   // --------------------------------------------------
-  // 3. Create a validated Stripe Checkout Session.
-  //
-  // The standalone service validates pricing,
-  // sandbox mode, metadata, session status,
-  // payment methods and hosted checkout URL.
+  // 3. Create a validated Checkout Session.
   // --------------------------------------------------
 
   const session =
     await createStripeCheckoutSession({
       id: order.id,
+
       token: order.token,
+
       country: "AE",
+
       currency: "AED",
+
       amount: order.amount,
+
       email: order.email,
+
       provider: "stripe",
+
+      ...(paymentOption === "pay_after"
+        ? {
+            paymentOption:
+              "pay_after" as const,
+          }
+        : {}),
     });
 
   // --------------------------------------------------
-  // 4. Associate the Stripe session atomically
-  // with the existing local order.
+  // 4. Associate the Stripe session.
   //
-  // Never overwrite an existing provider order
+  // Never overwrite an existing gateway
   // identifier or confirmed payment reference.
   // --------------------------------------------------
 
-  const updated = await sql<
-    { id: string }[]
-  >`
-    update public.orders
+  const updated =
+    paymentOption === "prepaid"
+      ? await sql<{ id: string }[]>`
+          update public.orders
 
-    set
-      provider_order_id = ${session.sessionId}
+          set
+            provider_order_id = ${session.sessionId}
 
-    where id = ${order.id}::uuid
+          where id = ${order.id}::uuid
 
-      and token = ${order.token}
+            and token = ${order.token}
 
-      and provider = 'stripe'
+            and provider = 'stripe'
 
-      and country = 'AE'
+            and country = 'AE'
 
-      and currency = 'AED'
+            and currency = 'AED'
 
-      and amount = ${order.amount}
+            and amount = ${order.amount}
 
-      and payment_option = 'prepaid'
+            and payment_option = 'prepaid'
 
-      and status = 'pending'
+            and status = 'pending'
 
-      and paid_at is null
+            and paid_at is null
 
-      and provider_ref is null
+            and provider_ref is null
 
-      and provider_order_id is null
+            and provider_order_id is null
 
-      and email is not distinct from
-        ${order.email}::text
+            and email is not distinct from
+              ${order.email}::text
 
-      and lower(coalesce(email, ''))
-        not like '%@deleted.invalid'
+            and lower(coalesce(email, ''))
+              not like '%@deleted.invalid'
 
-    returning id
-  `;
+          returning id
+        `
+      : await sql<{ id: string }[]>`
+          update public.orders o
+
+          set
+            provider_order_id = ${session.sessionId}
+
+          where o.id = ${order.id}::uuid
+
+            and o.token = ${order.token}
+
+            and o.provider = 'stripe'
+
+            and o.country = 'AE'
+
+            and o.currency = 'AED'
+
+            and o.amount = ${order.amount}
+
+            and o.payment_option = 'pay_after'
+
+            and o.status = 'pending'
+
+            and o.paid_at is null
+
+            and o.provider_ref is null
+
+            and o.provider_order_id is null
+
+            and o.email is not distinct from
+              ${order.email}::text
+
+            and lower(coalesce(o.email, ''))
+              not like '%@deleted.invalid'
+
+            and exists (
+              select 1
+
+              from public.service_requests sr
+
+              where sr.order_id = o.id
+
+                and sr.payment_option = 'pay_after'
+
+                and sr.status = 'awaiting_payment'
+
+                and sr.country = o.country
+
+                and sr.currency = o.currency
+
+                and sr.amount = o.amount
+            )
+
+          returning o.id
+        `;
 
   if (updated.length !== 1) {
     throw new Error(
@@ -491,18 +792,18 @@ async function stripeCheckout(
 
   // --------------------------------------------------
   // 5. Recheck availability before releasing
-  // the hosted payment URL to the customer.
+  // the hosted payment URL.
   // --------------------------------------------------
 
-  assertPrepaidAvailable(order.country);
+  assertOrderCheckoutAvailable(
+    order.country,
+    paymentOption
+  );
 
   assertStripeSandboxEnabled();
 
   // --------------------------------------------------
-  // 6. Return separate checkout and recovery URLs.
-  //
-  // checkoutUrl: Stripe-hosted payment page.
-  // url: Private Posting Global order page.
+  // 6. Return checkout and private order URLs.
   //
   // Neither URL confirms payment.
   // --------------------------------------------------
@@ -529,7 +830,19 @@ async function devCheckout(
   order: PaymentOrder,
   siteUrl: string
 ): Promise<CheckoutResult> {
-  assertPrepaidAvailable(order.country);
+  const paymentOption =
+    getOrderPaymentOption(order);
+
+  if (paymentOption !== "prepaid") {
+    throw new Error(
+      "Development payments are not permitted for pay-after orders."
+    );
+  }
+
+  assertOrderCheckoutAvailable(
+    order.country,
+    paymentOption
+  );
 
   if (
     process.env.NODE_ENV === "production" ||
@@ -552,6 +865,7 @@ async function devCheckout(
 
   const confirmed = await markOrderPaid({
     orderId: order.id,
+
     providerRef: `dev-${order.id}`,
   });
 

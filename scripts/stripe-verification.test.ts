@@ -1022,7 +1022,7 @@ describe("Local Stripe order validation", () => {
       currency: "INR",
     }],
     ["SV21 - Incorrect payment option", {
-      payment_option: "pay_after",
+      payment_option: "unsupported",
     }],
     ["SV22 - Zero amount", {
       amount: 0,
@@ -1960,7 +1960,7 @@ describe("Stripe webhook event validation", () => {
     ["SW33 - Incorrect payment option", {
       metadata: {
         ...metadata(),
-        payment_option: "pay_after",
+        payment_option: "unsupported",
       },
     }],
     ["SW34 - Incorrect client reference", {

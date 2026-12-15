@@ -1,3 +1,4 @@
+import PayAfterButton from "./PayAfterButton";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import Link from "next/link";
@@ -486,13 +487,7 @@ async function PaidPricingCards() {
 
             {payAfterAvailable ? (
 
-              <Link
-                href="/contact"
-                className="btn-secondary w-full"
-              >
-                Contact our team
-                <Icon name="whatsapp" />
-              </Link>
+              <PayAfterButton key={country} country={country} />
 
             ) : (
 

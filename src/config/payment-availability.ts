@@ -1,3 +1,4 @@
+
 import "server-only";
 
 import type {
@@ -27,18 +28,11 @@ export type CountryPaymentAvailability = {
 // IMPLEMENTATION READINESS
 // --------------------------------------------------
 
-// These values describe whether the corresponding
-// customer workflow has been implemented.
+// Implementation readiness cannot be overridden
+// by environment variables.
 //
-// Environment variables cannot override an
-// implementation that is not ready.
-//
-// Implementation readiness does not authorize
-// customer checkout or live payment operations.
-//
-// Global launch flags, country launch flags and
-// provider sandbox protections must also permit
-// prepaid checkout.
+// Pay-after remains disabled until the complete
+// payment and delivery workflow is validated.
 
 const IMPLEMENTATION_READY: Record<
   CountryCode,
@@ -50,11 +44,6 @@ const IMPLEMENTATION_READY: Record<
   },
 
   AE: {
-    // Stripe prepaid implementation is ready
-    // for sandbox integration validation.
-    //
-    // Customer checkout remains controlled
-    // by launch flags and sandbox protection.
     prepaid: true,
     pay_after: false,
   },
@@ -129,7 +118,7 @@ function isCountryPayAfterEnabled(
 }
 
 // --------------------------------------------------
-// PAYMENT PROVIDER READINESS
+// PREPAID PAYMENT PROVIDER READINESS
 // --------------------------------------------------
 
 function isPrepaidProviderReady(
@@ -140,8 +129,8 @@ function isPrepaidProviderReady(
       const provider =
         process.env.PAYMENT_PROVIDER;
 
-      // Development payments must never
-      // be available in production.
+      // Preserve the existing local development
+      // payment workflow for prepaid orders.
 
       if (provider === "dev") {
         return (
@@ -150,39 +139,45 @@ function isPrepaidProviderReady(
         );
       }
 
-      // Use the centralized Razorpay
-      // sandbox environment protection.
-      //
-      // Live Razorpay payments are not
-      // implemented or approved for launch.
-      //
-      // Credential validation is performed
-      // separately by the payment provider.
-
       if (provider === "razorpay") {
         return isRazorpaySandboxEnabled();
       }
-
-      // Unknown or missing payment
-      // providers must fail closed.
 
       return false;
     }
 
     case "AE":
-      // UAE prepaid checkout uses Stripe.
-      //
-      // Use the centralized Stripe sandbox
-      // environment protection.
-      //
-      // Live Stripe payments remain blocked.
-      //
-      // Stripe credential validation is
-      // performed separately by the provider.
-      //
-      // Implementation readiness and launch
-      // flags must also permit checkout.
+      return isStripeSandboxEnabled();
 
+    default:
+      return false;
+  }
+}
+
+// --------------------------------------------------
+// PAY-AFTER PAYMENT PROVIDER READINESS
+// --------------------------------------------------
+
+// Pay-after payment collection must use an
+// explicitly enabled payment gateway.
+//
+// Simulated development payments are not allowed.
+//
+// Live payments remain blocked by the centralized
+// provider sandbox protections.
+
+function isPayAfterProviderReady(
+  country: CountryCode
+): boolean {
+  switch (country) {
+    case "IN":
+      return (
+        process.env.PAYMENT_PROVIDER ===
+          "razorpay" &&
+        isRazorpaySandboxEnabled()
+      );
+
+    case "AE":
       return isStripeSandboxEnabled();
 
     default:
@@ -213,8 +208,14 @@ export function isPrepaidAvailable(
 }
 
 // --------------------------------------------------
-// PAY-AFTER SERVICE AVAILABILITY
+// PAY-AFTER SERVICE REQUEST AVAILABILITY
 // --------------------------------------------------
+
+// Customers may request a service independently
+// of payment gateway availability.
+//
+// Creating a service request does not create
+// a payment order or authorize payment collection.
 
 export function isPayAfterAvailable(
   country: CountryCode
@@ -247,6 +248,45 @@ export function isPaymentOptionAvailable(
 
     case "pay_after":
       return isPayAfterAvailable(country);
+
+    default:
+      return false;
+  }
+}
+
+// --------------------------------------------------
+// PAYMENT CHECKOUT AVAILABILITY
+// --------------------------------------------------
+
+// This function controls new payment creation
+// and attempts to resume existing checkout.
+//
+// Do not use it to block reconciliation or
+// verification of previously initiated payments.
+//
+// Payment providers must separately validate
+// their credentials and stored order details.
+
+export function isPaymentCheckoutAvailable(
+  country: CountryCode,
+  paymentOption: PaymentOption
+): boolean {
+  if (
+    country !== "IN" &&
+    country !== "AE"
+  ) {
+    return false;
+  }
+
+  switch (paymentOption) {
+    case "prepaid":
+      return isPrepaidAvailable(country);
+
+    case "pay_after":
+      return (
+        isPayAfterAvailable(country) &&
+        isPayAfterProviderReady(country)
+      );
 
     default:
       return false;

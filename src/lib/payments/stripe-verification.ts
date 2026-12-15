@@ -9,6 +9,10 @@ import {
 } from "@/lib/orders";
 
 import {
+  markPayAfterOrderPaid,
+} from "@/lib/payments/pay-after-confirmation";
+
+import {
   assertStripeSandboxEnabled,
   getStripeConfig,
   getStripeClient,
@@ -121,7 +125,10 @@ function isValidLocalOrder(
     order.provider_order_id === sessionId &&
     order.country === "AE" &&
     order.currency === "AED" &&
-    order.payment_option === "prepaid" &&
+    (
+      order.payment_option === "prepaid" ||
+      order.payment_option === "pay_after"
+    ) &&
     Number.isSafeInteger(order.amount) &&
     order.amount > 0
   );
@@ -583,12 +590,22 @@ export async function confirmStripePayment(
   assertStripeSandboxEnabled();
 
   const confirmed =
-    await markStripeOrderPaid({
-      orderId: order.id,
-      sessionId,
-      paymentIntentId,
-      amount: order.amount,
-    });
+    order.payment_option === "pay_after"
+
+      ? await markPayAfterOrderPaid({
+          orderId: order.id,
+          provider: "stripe",
+          providerOrderId: sessionId,
+          providerRef: paymentIntentId,
+          amount: order.amount,
+        })
+
+      : await markStripeOrderPaid({
+          orderId: order.id,
+          sessionId,
+          paymentIntentId,
+          amount: order.amount,
+        });
 
   if (confirmed) {
     return "paid";

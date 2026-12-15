@@ -1,3 +1,4 @@
+
 import { NextResponse } from "next/server";
 
 import {
@@ -88,8 +89,7 @@ export async function GET(req: Request) {
       where expires_at <= now()
     `;
 
-    // 3. Remove expired abuse-limit
-    // records.
+    // 3. Remove expired abuse-limit records.
 
     const events = await sql`
       delete from public.rate_events
@@ -98,45 +98,59 @@ export async function GET(req: Request) {
         now() - interval '2 days'
     `;
 
-    // 4. Remove expired unpaid orders
-    // only when no external payment
-    // reference has been recorded.
+    // 4. Remove expired unpaid prepaid orders.
     //
-    // Orders associated with Razorpay
-    // must be reconciled before deletion.
+    // Never automatically delete:
     //
-    // This prevents the cleanup job from
-    // deleting an order with a delayed
-    // payment notification.
+    // - Pay-after orders
+    // - Orders linked to service requests
+    // - Orders with external payment references
+    // - Orders with recorded payments
+    // - Privacy-deleted financial records
+    //
+    // Interrupted checkout creation may leave
+    // a remote payment session without a
+    // locally stored provider order ID.
 
     const unpaid = await sql`
-      delete from public.orders
+      delete from public.orders o
 
-      where status = 'pending'
+      where o.status = 'pending'
 
-        and paid_at is null
+        and o.payment_option = 'prepaid'
 
-        and provider_ref is null
+        and o.paid_at is null
 
-        and provider_order_id is null
+        and o.provider_ref is null
 
-        and created_at <
+        and o.provider_order_id is null
+
+        and o.created_at <
           now() -
           ${RETENTION.unpaidOrderDays}
           * interval '1 day'
 
         and (
-          email is null
-          or lower(email)
+          o.email is null
+
+          or lower(o.email)
             not like '%@deleted.invalid'
+        )
+
+        and not exists (
+          select 1
+
+          from public.service_requests sr
+
+          where sr.order_id = o.id
         )
     `;
 
     // 5. Count expired unresolved
     // external payment orders.
     //
-    // Retain these for reconciliation
-    // instead of deleting them blindly.
+    // Preserve both Razorpay and Stripe
+    // orders until reconciliation.
 
     const unresolved = await sql<
       { total: number }[]
@@ -158,10 +172,137 @@ export async function GET(req: Request) {
           * interval '1 day'
     `;
 
-    // 6. Remove expired resume files
+    // 6. Count expired unpaid pay-after
+    // orders retained for review.
+    //
+    // This includes interrupted checkout
+    // creation and unresolved payments.
+
+    const retainedPayAfter = await sql<
+      { total: number }[]
+    >`
+      select
+        count(*)::int as total
+
+      from public.orders
+
+      where payment_option = 'pay_after'
+
+        and status = 'pending'
+
+        and paid_at is null
+
+        and created_at <
+          now() -
+          ${RETENTION.unpaidOrderDays}
+          * interval '1 day'
+    `;
+
+    // 7. Count interrupted checkout creation.
+    //
+    // Do not automatically reset attempts
+    // or create replacement payment sessions.
+    //
+    // An external session may already exist.
+
+    const checkoutReview = await sql<
+      { total: number }[]
+    >`
+      select
+        count(*)::int as total
+
+      from public.service_requests
+
+      where payment_option = 'pay_after'
+
+        and (
+          checkout_creation_status =
+            'review_required'
+
+          or (
+            checkout_creation_status =
+              'creating'
+
+            and checkout_started_at <
+              now() - interval '15 minutes'
+          )
+        )
+    `;
+
+    // 8. Count verified pay-after payments
+    // without an eligible converted request.
+    //
+    // These orders must not be automatically
+    // delivered or charged again.
+    //
+    // Exclude privacy-deleted customers.
+
+    const paymentReview = await sql<
+      { total: number }[]
+    >`
+      select
+        count(*)::int as total
+
+      from public.orders o
+
+      where o.payment_option = 'pay_after'
+
+        and o.paid_at is not null
+
+        and o.status <> 'delivered'
+
+        and (
+          o.email is null
+
+          or lower(o.email)
+            not like '%@deleted.invalid'
+        )
+
+        and not exists (
+          select 1
+
+          from public.service_requests sr
+
+          where sr.order_id = o.id
+
+            and sr.payment_option =
+              'pay_after'
+
+            and sr.status = 'converted'
+
+            and sr.checkout_creation_status =
+              'created'
+
+            and sr.checkout_attempt_id
+              is not null
+
+            and sr.checkout_started_at
+              is not null
+
+            and sr.checkout_completed_at
+              is not null
+
+            and sr.checkout_completed_at >=
+              sr.checkout_started_at
+
+            and sr.country = o.country
+
+            and sr.currency = o.currency
+
+            and sr.amount = o.amount
+
+            and sr.terms_accepted_at =
+              o.terms_accepted_at
+        )
+    `;
+
+    // 9. Remove expired resume files
     // and revoke their download links.
     //
     // Keep the financial order record.
+    //
+    // This applies to completed legacy,
+    // prepaid and pay-after orders.
 
     const files = await sql`
       update public.orders
@@ -207,7 +348,7 @@ export async function GET(req: Request) {
         )
     `;
 
-    // 7. Remove expired temporary
+    // 10. Remove expired temporary
     // scoring cache entries.
 
     let cacheEntries = 0;
@@ -242,7 +383,7 @@ export async function GET(req: Request) {
       );
     }
 
-    // 8. Return aggregate results only.
+    // 11. Return aggregate results only.
     //
     // Never include customer details,
     // private tokens or payment IDs.
@@ -257,6 +398,15 @@ export async function GET(req: Request) {
 
         unresolvedPaymentOrders:
           unresolved[0]?.total ?? 0,
+
+        retainedPayAfterOrders:
+          retainedPayAfter[0]?.total ?? 0,
+
+        checkoutReviewRequired:
+          checkoutReview[0]?.total ?? 0,
+
+        payAfterPaymentReviewRequired:
+          paymentReview[0]?.total ?? 0,
 
         files: files.count,
 

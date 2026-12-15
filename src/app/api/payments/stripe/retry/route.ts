@@ -5,7 +5,12 @@ import { allow } from "@/lib/rate-limit";
 
 import {
   isPrepaidAvailable,
+  isPaymentCheckoutAvailable,
 } from "@/config/payment-availability";
+
+import {
+  canAccessPayAfterCheckout,
+} from "@/lib/payments/pay-after-access";
 
 import {
   isStripeSandboxEnabled,
@@ -310,7 +315,7 @@ export async function POST(req: Request) {
     // 8. Recover the existing payment.
     //
     // Reconciliation intentionally runs before
-    // the prepaid availability check.
+    // the payment option availability check.
     //
     // Existing successful payments must remain
     // recoverable even when new checkout is
@@ -429,10 +434,67 @@ export async function POST(req: Request) {
         // 11. Enforce checkout availability.
         //
         // Both launch flags and implementation
-        // readiness must allow UAE prepaid checkout.
+        // readiness must allow the stored payment option.
         // ----------------------------------------------
 
-        if (!isStripeRetryAvailable()) {
+        if (result.paymentOption === "pay_after") {
+          if (
+            !isStripeSandboxEnabled() ||
+            !isPaymentCheckoutAvailable(
+              "AE",
+              "pay_after"
+            )
+          ) {
+            return reply(
+              {
+                error:
+                  "Payment checkout is currently unavailable.",
+              },
+              503
+            );
+          }
+
+          const permitted =
+            await canAccessPayAfterCheckout({
+              token,
+              provider: "stripe",
+              providerOrderId:
+                result.sessionId,
+            });
+
+          if (!permitted) {
+            return reply(
+              {
+                verified: false,
+                error:
+                  "This payment requires review. Please contact support.",
+              },
+              409
+            );
+          }
+
+          // Availability may have changed while
+          // the database access check was running.
+
+          if (
+            !isStripeSandboxEnabled() ||
+            !isPaymentCheckoutAvailable(
+              "AE",
+              "pay_after"
+            )
+          ) {
+            return reply(
+              {
+                error:
+                  "Payment checkout is currently unavailable.",
+              },
+              503
+            );
+          }
+        } else if (
+          result.paymentOption !== undefined ||
+          !isStripeRetryAvailable()
+        ) {
           return reply(
             {
               error:

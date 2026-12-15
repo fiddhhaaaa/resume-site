@@ -896,7 +896,7 @@ describe(
       ],
       [
         "SR32",
-        { payment_option: "pay_after" },
+        { payment_option: "unsupported" },
       ],
       [
         "SR33",

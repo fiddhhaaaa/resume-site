@@ -65,6 +65,7 @@ export type StripeRecoveryResult =
       status: "open";
       sessionId: string;
       checkoutUrl: string;
+      paymentOption?: "pay_after";
     }
   | {
       status: "pending";
@@ -157,7 +158,10 @@ function isEligibleOrder(
     order.provider === "stripe" &&
     order.country === "AE" &&
     order.currency === "AED" &&
-    order.payment_option === "prepaid" &&
+    (
+      order.payment_option === "prepaid" ||
+      order.payment_option === "pay_after"
+    ) &&
     Number.isSafeInteger(order.amount) &&
     order.amount > 0
   );
@@ -225,7 +229,8 @@ function matchesOrderMetadata(
     metadata.order_id === order.id &&
     metadata.country === "AE" &&
     metadata.currency === "AED" &&
-    metadata.payment_option === "prepaid"
+    metadata.payment_option ===
+      order.payment_option
   );
 }
 
@@ -581,7 +586,7 @@ export async function recoverStripePayment(
   // --------------------------------------------------
   // 9. Reject unexpected payment states.
   //
-  // A positive prepaid order must not have
+  // A positive payment order must not have
   // a no-payment-required state.
   // --------------------------------------------------
 
@@ -763,8 +768,17 @@ export async function recoverStripePayment(
   //
   // The reconciliation endpoint must not expose
   // the URL. The retry endpoint must enforce
-  // prepaid launch availability first.
+  // the stored payment option's launch availability first.
   // --------------------------------------------------
+
+  if (order.payment_option === "pay_after") {
+    return {
+      status: "open",
+      sessionId,
+      checkoutUrl: session.url,
+      paymentOption: "pay_after",
+    };
+  }
 
   return {
     status: "open",

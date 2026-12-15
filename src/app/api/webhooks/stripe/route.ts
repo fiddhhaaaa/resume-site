@@ -411,7 +411,10 @@ export async function POST(req: Request) {
       !UUID_RE.test(metadata.order_id) ||
       metadata.country !== "AE" ||
       metadata.currency !== "AED" ||
-      metadata.payment_option !== "prepaid" ||
+      (
+        metadata.payment_option !== "prepaid" &&
+        metadata.payment_option !== "pay_after"
+      ) ||
       session.client_reference_id !==
         metadata.order_id
     ) {

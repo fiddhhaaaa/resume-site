@@ -12,7 +12,12 @@ import { RETENTION } from "@/config/retention";
 
 import {
   isPrepaidAvailable,
+  isPaymentCheckoutAvailable,
 } from "@/config/payment-availability";
+
+import {
+  canAccessPayAfterCheckout,
+} from "@/lib/payments/pay-after-access";
 
 import { db } from "@/lib/db";
 import { formatMoney } from "@/lib/pricing";
@@ -105,13 +110,16 @@ function getRecoveryProvider(
   }
 
   // Stripe recovery is restricted to
-  // eligible UAE prepaid sandbox orders.
+  // eligible UAE sandbox orders.
 
   if (
     order.provider === "stripe" &&
     order.country === "AE" &&
     order.currency === "AED" &&
-    order.payment_option === "prepaid" &&
+    (
+      order.payment_option === "prepaid" ||
+      order.payment_option === "pay_after"
+    ) &&
     Number.isSafeInteger(order.amount) &&
     order.amount > 0 &&
     isStripeCheckoutSessionId(
@@ -132,14 +140,57 @@ function getRecoveryProvider(
 // new payment attempts are disabled.
 // --------------------------------------------------
 
-function getRetryAvailability(
+async function getRetryAvailability(
   order: Row,
-  provider: RecoveryProvider | null
-): boolean {
-  if (
-    provider === null ||
-    order.payment_option !== "prepaid"
-  ) {
+  provider: RecoveryProvider | null,
+  token: string
+): Promise<boolean> {
+  if (provider === null) {
+    return false;
+  }
+
+  if (order.payment_option === "pay_after") {
+    const country =
+      provider === "razorpay"
+        ? "IN"
+        : "AE";
+
+    if (
+      order.country !== country ||
+      !order.provider_order_id ||
+      !isPaymentCheckoutAvailable(
+        country,
+        "pay_after"
+      )
+    ) {
+      return false;
+    }
+
+    try {
+      const permitted =
+        await canAccessPayAfterCheckout({
+          token,
+          provider,
+          providerOrderId:
+            order.provider_order_id,
+        });
+
+      return (
+        permitted &&
+        isPaymentCheckoutAvailable(
+          country,
+          "pay_after"
+        )
+      );
+    } catch {
+      // Fail closed without preventing
+      // the customer from checking payment.
+
+      return false;
+    }
+  }
+
+  if (order.payment_option !== "prepaid") {
     return false;
   }
 
@@ -402,6 +453,16 @@ function WhatsAppOrderStatus({
       "Our team is working on your ATS-friendly resume.";
   }
 
+  if (
+    order.payment_option === "pay_after" &&
+    order.status !== "delivered"
+  ) {
+    heading = "Payment confirmed!";
+
+    description =
+      `Thank you, ${firstName}. Your payment has been confirmed. Our team will arrange delivery of your completed resume through WhatsApp.`;
+  }
+
   if (order.status === "delivered") {
     heading = delivered
       ? "Your resume has been delivered"
@@ -459,7 +520,9 @@ function WhatsAppOrderStatus({
         <h2 className="text-base font-bold text-green-900">
           {delivered
             ? "WhatsApp delivery"
-            : contacted
+            : order.payment_option === "pay_after"
+              ? "Your resume delivery"
+              : contacted
               ? "WhatsApp assistance"
               : "Our executive will contact you"}
         </h2>
@@ -467,7 +530,9 @@ function WhatsAppOrderStatus({
         <p className="mt-2 text-sm leading-relaxed text-green-800">
           {delivered
             ? "Please check your WhatsApp conversation with our team for your completed resume."
-            : contacted
+            : order.payment_option === "pay_after"
+              ? "Our team will assist you with final resume delivery through your existing WhatsApp conversation."
+              : contacted
               ? "Our team has recorded contact for this order. Continue your conversation through WhatsApp for assistance."
               : "Our executive will reach out through the WhatsApp number you provided to assist you with your resume requirements."}
         </p>
@@ -480,7 +545,20 @@ function WhatsAppOrderStatus({
           </h2>
 
           <ol className="mt-4 space-y-4">
-            {[
+            {(order.payment_option === "pay_after"
+              ? [
+                  {
+                    title: "Payment confirmed",
+                    description:
+                      "Your payment has been successfully verified.",
+                  },
+                  {
+                    title: "Final resume delivery",
+                    description:
+                      "Our team will arrange delivery of your completed resume through WhatsApp.",
+                  },
+                ]
+              : [
               {
                 title: "WhatsApp assistance",
                 description:
@@ -501,7 +579,7 @@ function WhatsAppOrderStatus({
                 description:
                   "Receive your completed resume through WhatsApp.",
               },
-            ].map((step, index) => (
+            ]).map((step, index) => (
               <li
                 key={step.title}
                 className="flex items-start gap-3"
@@ -759,9 +837,10 @@ async function OrderStatus({
     // from existing payment reconciliation.
 
     const retryAvailable =
-      getRetryAvailability(
+      await getRetryAvailability(
         order,
-        recoveryProvider
+        recoveryProvider,
+        token
       );
 
     return (
@@ -770,13 +849,15 @@ async function OrderStatus({
 
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
           <h1 className="text-2xl font-bold text-amber-900">
-            Payment confirmation pending
+            {order.payment_option === "pay_after"
+              ? "Complete your resume payment"
+              : "Payment confirmation pending"}
           </h1>
 
           <p className="mt-3 text-sm leading-relaxed text-amber-800">
-            We have not yet confirmed your
-            payment. This page will update
-            automatically.
+            {order.payment_option === "pay_after"
+              ? "Complete your outstanding payment so our team can arrange delivery of your completed resume through WhatsApp."
+              : "We have not yet confirmed your payment. This page will update automatically."}
           </p>
 
           <p className="mt-3 text-sm font-medium text-amber-900">
@@ -802,6 +883,11 @@ async function OrderStatus({
             token={token}
             provider={recoveryProvider}
             retryAvailable={retryAvailable}
+            paymentOption={
+              order.payment_option === "pay_after"
+                ? "pay_after"
+                : "prepaid"
+            }
           />
         ) : (
           <div className="mt-6 rounded-xl border border-zinc-200 bg-zinc-50 p-4">
@@ -866,6 +952,7 @@ async function OrderStatus({
   // --------------------------------------------------
 
   const isLegacyOrder =
+    order.payment_option === "prepaid" &&
     order.source === "legacy" &&
     order.phone_number === null &&
     order.email !== null;

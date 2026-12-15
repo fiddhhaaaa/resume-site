@@ -4,7 +4,12 @@ import { allow } from "@/lib/rate-limit";
 
 import {
   isPrepaidAvailable,
+  isPaymentCheckoutAvailable,
 } from "@/config/payment-availability";
+
+import {
+  canAccessPayAfterCheckout,
+} from "@/lib/payments/pay-after-access";
 
 import {
   isRazorpaySandboxEnabled,
@@ -159,6 +164,7 @@ function matchesOriginalOrder(
     current.country === original.country &&
     current.currency === original.currency &&
     current.amount === original.amount &&
+    current.payment_option === original.payment_option &&
     current.provider_order_id ===
       original.provider_order_id
   );
@@ -859,22 +865,20 @@ export async function POST(req: Request) {
     // --------------------------------------------------
     // 15. Enforce stored payment option.
     //
-    // This endpoint currently supports
-    // prepaid Razorpay checkout only.
-    //
-    // Never trust a payment option
-    // supplied by the browser.
-    //
-    // Both the original and latest
-    // database records must be prepaid.
+    // Never trust payment options supplied
+    // by the browser.
     //
     // Existing captured payment recovery
-    // has already been handled above.
+    // remains independent of launch flags.
     // --------------------------------------------------
 
     if (
-      order.payment_option !== "prepaid" ||
-      current.payment_option !== "prepaid"
+      order.payment_option !==
+        current.payment_option ||
+      (
+        current.payment_option !== "prepaid" &&
+        current.payment_option !== "pay_after"
+      )
     ) {
       return reply(
         {
@@ -886,23 +890,73 @@ export async function POST(req: Request) {
     }
 
     // --------------------------------------------------
-    // 16. Enforce payment retry availability.
-    //
-    // Apply launch protection only after
-    // checking for existing captured payments.
-    //
-    // Disabling new payment attempts must
-    // never prevent payment recovery.
-    //
-    // Razorpay currently supports India
-    // sandbox checkout only.
+    // 16. Enforce checkout availability.
     // --------------------------------------------------
 
-    if (!isPrepaidAvailable("IN")) {
+    if (current.payment_option === "prepaid") {
+      if (!isPrepaidAvailable("IN")) {
+        return reply(
+          {
+            error:
+              "New payment attempts are currently unavailable. You can still check your existing payment status.",
+          },
+          503
+        );
+      }
+    } else {
+      if (
+        !isPaymentCheckoutAvailable(
+          "IN",
+          "pay_after"
+        )
+      ) {
+        return reply(
+          {
+            error:
+              "New payment attempts are currently unavailable. You can still check your existing payment status.",
+          },
+          503
+        );
+      }
+
+      const permitted =
+        await canAccessPayAfterCheckout({
+          token: current.token,
+          provider: "razorpay",
+          providerOrderId: orderId,
+        });
+
+      if (!permitted) {
+        return reply(
+          {
+            error:
+              "This payment requires review. Please contact support.",
+          },
+          409
+        );
+      }
+
+      if (
+        !isPaymentCheckoutAvailable(
+          "IN",
+          "pay_after"
+        )
+      ) {
+        return reply(
+          {
+            error:
+              "New payment attempts are currently unavailable. You can still check your existing payment status.",
+          },
+          503
+        );
+      }
+    }
+
+    if (!isRazorpaySandboxEnabled()) {
       return reply(
         {
           error:
-            "New payment attempts are currently unavailable. You can still check your existing payment status.",
+            "Payment retry is unavailable.",
         },
         503
       );

@@ -1,7 +1,15 @@
+
 import "server-only";
 
 import { prices } from "@/config/prices";
-import { minorAmount } from "@/lib/pricing";
+import type { PaymentOption } from "@/config/prices";
+
+import {
+  assertValidPaymentOption,
+  assertStoredCheckoutAmount,
+  assertCurrentCheckoutPrice,
+  assertCheckoutAvailable,
+} from "@/lib/payments/checkout-policy";
 
 import {
   assertStripeSandboxEnabled,
@@ -21,6 +29,7 @@ export type StripeCheckoutOrder = {
   amount: number;
   email: string | null;
   provider: "stripe";
+  paymentOption?: PaymentOption;
 };
 
 export type StripeCheckoutSessionResult = {
@@ -132,7 +141,8 @@ function getCheckoutSiteOrigin(): string {
 // --------------------------------------------------
 
 function validateStripeCheckoutOrder(
-  order: StripeCheckoutOrder
+  order: StripeCheckoutOrder,
+  paymentOption: PaymentOption
 ): void {
   if (
     order.provider !== "stripe" ||
@@ -164,27 +174,46 @@ function validateStripeCheckoutOrder(
 
   if (
     !Number.isSafeInteger(order.amount) ||
-    order.amount <= 0
+    order.amount <= 0 ||
+    order.amount > 2147483647
   ) {
     throw new Error(
       "Invalid Stripe payment amount."
     );
   }
 
-  // Validate against authoritative pricing.
-
-  const expectedAmount = minorAmount(
-    "AE",
-    "prepaid"
-  );
-
-  if (
-    order.amount !== expectedAmount ||
-    order.currency !== prices.AE.currency
-  ) {
+  if (order.currency !== prices.AE.currency) {
     throw new Error(
       "Stripe payment pricing mismatch."
     );
+  }
+
+  const pricingInput = {
+    country: order.country,
+    currency: order.currency,
+    amount: order.amount,
+    paymentOption,
+  };
+
+  // Preserve current pricing validation
+  // for direct prepaid checkout.
+
+  if (paymentOption === "prepaid") {
+    try {
+      assertCurrentCheckoutPrice(pricingInput);
+    } catch {
+      throw new Error(
+        "Stripe payment pricing mismatch."
+      );
+    }
+  } else {
+    // Pay-after uses the original quoted price.
+    //
+    // The dispatcher must independently verify
+    // the linked service request and stored order
+    // before calling this function.
+
+    assertStoredCheckoutAmount(pricingInput);
   }
 
   if (order.email !== null) {
@@ -205,43 +234,75 @@ function validateStripeCheckoutOrder(
 }
 
 // --------------------------------------------------
+// CHECKOUT LAUNCH PROTECTION
+// --------------------------------------------------
+
+function assertStripeCheckoutAvailable(
+  paymentOption: PaymentOption
+): void {
+  assertStripeSandboxEnabled();
+
+  if (paymentOption === "prepaid") {
+    if (
+      process.env.PREPAID_ENABLED !== "true" ||
+      process.env.PREPAID_AE_ENABLED !== "true"
+    ) {
+      throw new Error(
+        "UAE prepaid checkout is unavailable."
+      );
+    }
+  } else {
+    if (
+      process.env.PAY_AFTER_ENABLED !== "true" ||
+      process.env.PAY_AFTER_AE_ENABLED !== "true"
+    ) {
+      throw new Error(
+        "UAE pay-after checkout is unavailable."
+      );
+    }
+
+    assertCheckoutAvailable(
+      "AE",
+      "pay_after"
+    );
+  }
+}
+
+// --------------------------------------------------
 // CREATE STRIPE CHECKOUT SESSION
 // --------------------------------------------------
 
 export async function createStripeCheckoutSession(
   order: StripeCheckoutOrder
 ): Promise<StripeCheckoutSessionResult> {
-  // --------------------------------------------------
   // 1. Enforce sandbox protection.
-  // --------------------------------------------------
 
   assertStripeSandboxEnabled();
 
-  // --------------------------------------------------
-  // 2. Enforce UAE prepaid launch protection.
-  //
-  // Full implementation readiness will be enforced
-  // by the payment dispatcher.
-  // --------------------------------------------------
+  // Existing callers default to prepaid.
+  // Explicit invalid values must fail closed.
 
-  if (
-    process.env.PREPAID_ENABLED !== "true" ||
-    process.env.PREPAID_AE_ENABLED !== "true"
-  ) {
-    throw new Error(
-      "UAE prepaid checkout is unavailable."
-    );
-  }
+  const paymentOption =
+    order.paymentOption === undefined
+      ? "prepaid"
+      : order.paymentOption;
 
-  // --------------------------------------------------
+  assertValidPaymentOption(paymentOption);
+
+  // 2. Enforce independent launch controls.
+
+  assertStripeCheckoutAvailable(
+    paymentOption
+  );
+
   // 3. Validate the internal order.
-  // --------------------------------------------------
 
-  validateStripeCheckoutOrder(order);
+  validateStripeCheckoutOrder(
+    order,
+    paymentOption
+  );
 
-  // --------------------------------------------------
-  // 4. Validate the configured website origin.
-  // --------------------------------------------------
+  // 4. Validate the website origin.
 
   const siteOrigin =
     getCheckoutSiteOrigin();
@@ -251,29 +312,34 @@ export async function createStripeCheckoutSession(
     siteOrigin
   ).toString();
 
-  // --------------------------------------------------
   // 5. Initialize Stripe.
-  // --------------------------------------------------
 
   const stripe = getStripeClient();
 
-  // --------------------------------------------------
+  const metadata = {
+    order_id: order.id,
+    country: "AE",
+    currency: "AED",
+    payment_option: paymentOption,
+  };
+
+  // Recheck availability before contacting Stripe.
+
+  assertStripeCheckoutAvailable(
+    paymentOption
+  );
+
   // 6. Create a hosted Checkout Session.
   //
-  // Compatible with Stripe SDK 23.3.0
-  // and API version 2026-11-18.endive.
+  // Compatible with Stripe SDK 23.3.0.
   //
-  // Returning to the order page never
-  // confirms payment.
-  // --------------------------------------------------
+  // Returning to the order page does not
+  // confirm payment.
 
   const session =
     await stripe.checkout.sessions.create(
       {
         mode: "payment",
-
-        // Restrict dynamically available payment
-        // methods to card-based payments.
 
         allowed_payment_method_types: [
           "card",
@@ -310,19 +376,11 @@ export async function createStripeCheckoutSession(
           },
         ],
 
-        metadata: {
-          order_id: order.id,
-          country: "AE",
-          currency: "AED",
-          payment_option: "prepaid",
-        },
+        metadata,
 
         payment_intent_data: {
           metadata: {
-            order_id: order.id,
-            country: "AE",
-            currency: "AED",
-            payment_option: "prepaid",
+            ...metadata,
           },
         },
 
@@ -338,9 +396,7 @@ export async function createStripeCheckoutSession(
       }
     );
 
-  // --------------------------------------------------
   // 7. Validate the Stripe response.
-  // --------------------------------------------------
 
   if (
     !session ||
@@ -356,18 +412,14 @@ export async function createStripeCheckoutSession(
     session.metadata?.order_id !== order.id ||
     session.metadata?.country !== "AE" ||
     session.metadata?.currency !== "AED" ||
-    session.metadata?.payment_option !== "prepaid"
+    session.metadata?.payment_option !== paymentOption
   ) {
     throw new Error(
       "Invalid Stripe Checkout Session response."
     );
   }
 
-  // --------------------------------------------------
   // 8. Validate the returned payment methods.
-  //
-  // Reject unexpected payment method types.
-  // --------------------------------------------------
 
   if (
     !Array.isArray(
@@ -381,9 +433,7 @@ export async function createStripeCheckoutSession(
     );
   }
 
-  // --------------------------------------------------
   // 9. Validate the hosted payment URL.
-  // --------------------------------------------------
 
   if (
     !isStripeHostedCheckoutUrl(session.url)
@@ -393,13 +443,11 @@ export async function createStripeCheckoutSession(
     );
   }
 
-  // --------------------------------------------------
   // 10. Return validated session information.
   //
-  // The caller must associate the session with
-  // the local order before returning its URL
-  // to the customer.
-  // --------------------------------------------------
+  // The dispatcher must associate this session
+  // with the local order and recheck availability
+  // before releasing the URL to the customer.
 
   return {
     sessionId: session.id,

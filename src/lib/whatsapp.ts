@@ -1,7 +1,9 @@
+
 import "server-only";
 
 import { getWhatsAppNumber } from "@/config/whatsapp";
 import type { CountryCode } from "@/config/prices";
+import { formatPrice } from "@/lib/pricing";
 
 type ReportMessageInput = {
   publicReference: string;
@@ -10,11 +12,6 @@ type ReportMessageInput = {
 type ServiceMessageInput = {
   publicReference: string;
   country: CountryCode;
-};
-
-const PAY_AFTER_PRICES: Record<CountryCode, string> = {
-  IN: "₹700",
-  AE: "AED 30",
 };
 
 function validateReference(
@@ -87,12 +84,17 @@ export function createServiceWhatsAppLink(
     throw new Error("Invalid billing country");
   }
 
+  const priceText = formatPrice(
+    input.country,
+    "pay_after"
+  );
+
   const message = [
     "Hi Posting Global!",
     "",
     "I am interested in your professional ATS resume writing service with the Pay After option.",
     "",
-    `Service Price: ${PAY_AFTER_PRICES[input.country]}`,
+    `Service Price: ${priceText}`,
     `Request ID: ${input.publicReference}`,
   ].join("\n");
 

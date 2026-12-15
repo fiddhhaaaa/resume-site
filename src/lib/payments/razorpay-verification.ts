@@ -7,6 +7,10 @@ import { db } from "@/lib/db";
 import { markOrderPaid } from "@/lib/orders";
 
 import {
+  markPayAfterOrderPaid,
+} from "@/lib/payments/pay-after-confirmation";
+
+import {
   getRazorpayConfig,
   razorpayRequest,
 } from "./razorpay";
@@ -25,6 +29,7 @@ type LocalOrder = {
   amount: number;
   currency: string;
   country: string;
+  payment_option: string;
   status: string;
   paid_at: Date | string | null;
   email: string | null;
@@ -249,6 +254,7 @@ export async function confirmRazorpayPayment(
       amount,
       currency,
       country,
+      payment_option,
       status,
       paid_at,
       email
@@ -274,6 +280,11 @@ export async function confirmRazorpayPayment(
   if (
     order.country !== "IN" ||
     order.currency !== "INR" ||
+    order.provider_order_id !== orderId ||
+    (
+      order.payment_option !== "prepaid" &&
+      order.payment_option !== "pay_after"
+    ) ||
     !Number.isSafeInteger(order.amount) ||
     order.amount <= 0
   ) {
@@ -354,10 +365,23 @@ export async function confirmRazorpayPayment(
   // orders without restarting their
   // service workflow or sending emails.
 
-  const paid = await markOrderPaid({
-    orderId: order.id,
-    providerRef: paymentId,
-  });
+  getRazorpayConfig();
+
+  const paid =
+    order.payment_option === "pay_after"
+
+      ? await markPayAfterOrderPaid({
+          orderId: order.id,
+          provider: "razorpay",
+          providerOrderId: orderId,
+          providerRef: paymentId,
+          amount: order.amount,
+        })
+
+      : await markOrderPaid({
+          orderId: order.id,
+          providerRef: paymentId,
+        });
 
   if (paid) {
     return "paid";
@@ -379,6 +403,19 @@ export async function confirmRazorpayPayment(
     from public.orders
 
     where id = ${order.id}
+
+      and provider = 'razorpay'
+
+      and provider_order_id = ${orderId}
+
+      and country = 'IN'
+
+      and currency = 'INR'
+
+      and amount = ${order.amount}
+
+      and payment_option =
+        ${order.payment_option}
 
     limit 1
   `;

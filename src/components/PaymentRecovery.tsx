@@ -24,6 +24,8 @@ type PaymentRecoveryProps = {
   provider?: RecoveryProvider;
 
   retryAvailable?: boolean;
+
+  paymentOption?: "prepaid" | "pay_after";
 };
 
 // --------------------------------------------------
@@ -116,6 +118,7 @@ export default function PaymentRecovery({
   token,
   provider = "razorpay",
   retryAvailable = false,
+  paymentOption = "prepaid",
 }: PaymentRecoveryProps) {
   const router = useRouter();
 
@@ -155,6 +158,9 @@ export default function PaymentRecovery({
 
   const isStripe =
     provider === "stripe";
+
+  const isPayAfter =
+    paymentOption === "pay_after";
 
   const endpoints =
     RECOVERY_ENDPOINTS[provider];
@@ -638,13 +644,17 @@ export default function PaymentRecovery({
               <div className="border-t border-gray-200 pt-4">
 
                 <h2 className="font-semibold text-gray-900">
-                  Payment failed or cancelled?
+                  {isPayAfter
+                    ? "Complete your payment"
+                    : "Payment failed or cancelled?"}
                 </h2>
 
                 <p className="mt-2 text-sm text-gray-600">
-                  {isStripe
-                    ? "You can resume your existing payment session if it is still available. Expired sessions require assistance from our support team."
-                    : "You can retry using your existing order."}
+                  {isPayAfter
+                    ? "Continue to secure checkout to complete your outstanding resume payment."
+                    : isStripe
+                      ? "You can resume your existing payment session if it is still available. Expired sessions require assistance from our support team."
+                      : "You can retry using your existing order."}
                   {" "}
                   If money was deducted,
                   check your payment status first.
@@ -663,9 +673,11 @@ export default function PaymentRecovery({
                     ? "Verifying payment..."
                     : retrying
                       ? "Please wait..."
-                      : isStripe
-                        ? "Resume payment"
-                        : "Retry payment"}
+                      : isPayAfter
+                        ? "Pay now"
+                        : isStripe
+                          ? "Resume payment"
+                          : "Retry payment"}
                 </button>
 
               </div>
