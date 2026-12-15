@@ -299,10 +299,11 @@ export default function PaymentRecovery({
         result?.verified !== true
       ) {
         setMessage(
-          "Your payment has not been confirmed yet. If money was deducted, please do not pay again."
+          safeMessage(
+            result.message,
+            "Your payment has not been confirmed yet. If money was deducted, please do not pay again."
+          )
         );
-
-        router.refresh();
 
         return;
       }
@@ -455,8 +456,6 @@ export default function PaymentRecovery({
 
         release();
 
-        router.refresh();
-
         return;
       }
 
@@ -544,8 +543,6 @@ export default function PaymentRecovery({
           );
 
           release();
-
-          router.refresh();
         },
       });
     } catch (err) {
@@ -636,6 +633,28 @@ export default function PaymentRecovery({
               : "Check payment status"}
         </button>
 
+        {/* Payment status messages */}
+
+        {message && (
+          <p
+            role="status"
+            className="rounded-lg bg-indigo-50 p-3 text-sm text-indigo-700"
+          >
+            {message}
+          </p>
+        )}
+
+        {/* Payment error messages */}
+
+        {error && (
+          <p
+            role="alert"
+            className="rounded-lg bg-red-50 p-3 text-sm text-red-600"
+          >
+            {error}
+          </p>
+        )}
+
         {/* Payment retry availability */}
 
         {!confirmed && (
@@ -722,28 +741,6 @@ export default function PaymentRecovery({
               status.
             </p>
           )}
-
-        {/* Payment status messages */}
-
-        {message && (
-          <p
-            role="status"
-            className="rounded-lg bg-indigo-50 p-3 text-sm text-indigo-700"
-          >
-            {message}
-          </p>
-        )}
-
-        {/* Payment error messages */}
-
-        {error && (
-          <p
-            role="alert"
-            className="rounded-lg bg-red-50 p-3 text-sm text-red-600"
-          >
-            {error}
-          </p>
-        )}
 
         {/* Customer reassurance */}
 
