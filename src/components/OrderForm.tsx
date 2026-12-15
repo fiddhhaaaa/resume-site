@@ -96,7 +96,10 @@ function validateStripeCheckoutUrl(
     url.port ||
     url.username ||
     url.password ||
-    !url.pathname.startsWith("/c/pay/")
+    !(
+      url.pathname.startsWith("/c/pay/") ||
+      url.pathname.startsWith("/g/pay/")
+    )
   ) {
     throw new Error(
       "Invalid Stripe checkout address."

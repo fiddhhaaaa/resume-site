@@ -84,7 +84,10 @@ function isStripeHostedCheckoutUrl(
       url.port === "" &&
       url.username === "" &&
       url.password === "" &&
-      url.pathname.startsWith("/c/pay/")
+      (
+      url.pathname.startsWith("/c/pay/") ||
+      url.pathname.startsWith("/g/pay/")
+    )
     );
   } catch {
     return false;

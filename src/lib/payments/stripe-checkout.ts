@@ -74,7 +74,10 @@ export function isStripeHostedCheckoutUrl(
       url.port === "" &&
       url.username === "" &&
       url.password === "" &&
-      url.pathname.startsWith("/c/pay/")
+      (
+        url.pathname.startsWith("/c/pay/") ||
+        url.pathname.startsWith("/g/pay/")
+      )
     );
   } catch {
     return false;
@@ -331,10 +334,11 @@ export async function createStripeCheckoutSession(
 
   // 6. Create a hosted Checkout Session.
   //
-  // Compatible with Stripe SDK 23.3.0.
-  //
   // Returning to the order page does not
   // confirm payment.
+  //
+  // UAE orders must remain in AED.
+  // Disable Stripe Adaptive Pricing explicitly.
 
   const session =
     await stripe.checkout.sessions.create(
@@ -344,6 +348,10 @@ export async function createStripeCheckoutSession(
         allowed_payment_method_types: [
           "card",
         ],
+
+        adaptive_pricing: {
+          enabled: false,
+        },
 
         client_reference_id: order.id,
 
@@ -419,7 +427,20 @@ export async function createStripeCheckoutSession(
     );
   }
 
-  // 8. Validate the returned payment methods.
+  // 8. Verify Adaptive Pricing is disabled.
+  //
+  // Fail closed if Stripe does not explicitly
+  // confirm fixed-currency checkout.
+
+  if (
+    session.adaptive_pricing?.enabled !== false
+  ) {
+    throw new Error(
+      "Unexpected Stripe Adaptive Pricing configuration."
+    );
+  }
+
+  // 9. Validate the returned payment methods.
 
   if (
     !Array.isArray(
@@ -433,7 +454,7 @@ export async function createStripeCheckoutSession(
     );
   }
 
-  // 9. Validate the hosted payment URL.
+  // 10. Validate the hosted payment URL.
 
   if (
     !isStripeHostedCheckoutUrl(session.url)
@@ -443,7 +464,7 @@ export async function createStripeCheckoutSession(
     );
   }
 
-  // 10. Return validated session information.
+  // 11. Return validated session information.
   //
   // The dispatcher must associate this session
   // with the local order and recheck availability

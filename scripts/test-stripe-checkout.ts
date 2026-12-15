@@ -224,6 +224,10 @@ function makeSession(
       "card",
     ],
 
+    adaptive_pricing: {
+      enabled: false,
+    },
+
     url: CHECKOUT_URL,
 
     ...overrides,
@@ -536,9 +540,13 @@ async function main() {
     // --------------------------------------------------
 
     async function createMockedSession(
-      order: CheckoutOrder = makeOrder()
+      order: CheckoutOrder = makeOrder(),
+      overrides: Record<string, unknown> = {}
     ) {
-      const scope = mockCheckout();
+      const scope = mockCheckout(
+        overrides,
+        order.id
+      );
 
       const result =
         await createStripeCheckoutSession(
@@ -1553,6 +1561,101 @@ async function main() {
         assert.equal(
           env.DATABASE_URL,
           undefined
+        );
+      }
+    );
+
+
+    test(
+      "SC57",
+      "Adaptive Pricing explicitly disabled",
+      async () => {
+        await createMockedSession();
+
+        const body = getRequestBody();
+
+        assert.equal(
+          body.get("adaptive_pricing[enabled]"),
+          "false"
+        );
+      }
+    );
+
+    test(
+      "SC58",
+      "Enabled Adaptive Pricing rejected",
+      async () => {
+        await expectResponseRejection(
+          {
+            adaptive_pricing: {
+              enabled: true,
+            },
+          },
+          "Unexpected Stripe Adaptive Pricing configuration."
+        );
+      }
+    );
+
+    test(
+      "SC59",
+      "Missing Adaptive Pricing rejected",
+      async () => {
+        await expectResponseRejection(
+          {
+            adaptive_pricing: undefined,
+          },
+          "Unexpected Stripe Adaptive Pricing configuration."
+        );
+      }
+    );
+
+    test(
+      "SC60",
+      "Null Adaptive Pricing rejected",
+      async () => {
+        await expectResponseRejection(
+          {
+            adaptive_pricing: null,
+          },
+          "Unexpected Stripe Adaptive Pricing configuration."
+        );
+      }
+    );
+
+    test(
+      "SC61",
+      "Stripe g/pay hosted checkout URL accepted",
+      async () => {
+        const checkoutUrl =
+          CHECKOUT_URL.replace(
+            "/c/pay/",
+            "/g/pay/"
+          );
+
+        assert.notEqual(
+          checkoutUrl,
+          CHECKOUT_URL
+        );
+
+        assert.equal(
+          isStripeHostedCheckoutUrl(checkoutUrl),
+          true
+        );
+
+        const result =
+          await createMockedSession(
+            makeOrder(),
+            {
+              url: checkoutUrl,
+            }
+          );
+
+        assert.deepEqual(
+          result,
+          {
+            sessionId: SESSION_ID,
+            checkoutUrl,
+          }
         );
       }
     );

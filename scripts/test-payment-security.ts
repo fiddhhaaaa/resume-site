@@ -265,6 +265,72 @@ async function mockSql(
 
   sqlCalls.push(query);
 
+  // Payment confirmation transaction protection.
+
+  if (
+    query === "set local lock_timeout = '5s'" ||
+    query === "set local statement_timeout = '15s'"
+  ) {
+    assert.equal(values.length, 0);
+    return [];
+  }
+
+  // Preserve the expected table locking order.
+
+  if (
+    query ===
+    "lock table public.reports, public.report_requests, public.leads, public.orders, public.service_requests in row exclusive mode"
+  ) {
+    assert.equal(values.length, 0);
+    return [];
+  }
+
+  // Direct orders have no associated ATS report.
+
+  if (
+    query ===
+    "select r.id from public.reports r inner join public.orders o on o.report_id = r.id where o.id = ?::uuid for update of r"
+  ) {
+    assert.deepEqual(values, [INTERNAL_ID]);
+    return [];
+  }
+
+  // Direct orders have no report request.
+
+  if (
+    query ===
+    "select rr.id from public.report_requests rr inner join public.orders o on o.report_request_id = rr.id where o.id = ?::uuid for update of rr"
+  ) {
+    assert.deepEqual(values, [INTERNAL_ID]);
+    return [];
+  }
+
+  // Report conversion checks the confirmed order.
+
+  if (
+    query ===
+    "select id, source, report_id, report_request_id from public.orders where id = ?::uuid for update"
+  ) {
+    assert.deepEqual(values, [INTERNAL_ID]);
+
+    if (!order || order.id !== values[0]) {
+      return [];
+    }
+
+    assert.equal(order.source, "direct");
+    assert.ok(order.paid_at instanceof Date);
+    assert.equal(order.provider_ref, PAYMENT_ID);
+
+    return [
+      {
+        id: order.id,
+        source: order.source,
+        report_id: null,
+        report_request_id: null,
+      },
+    ];
+  }
+
   // Rate-limit advisory lock.
 
   if (
@@ -380,6 +446,14 @@ async function mockSql(
     ] = values;
 
     assert.ok(
+      query.includes("payment_option = 'prepaid'")
+    );
+
+    assert.ok(
+      query.includes("provider in ('razorpay', 'dev')")
+    );
+
+    assert.ok(
       query.includes("provider_ref is null")
     );
 
@@ -393,6 +467,8 @@ async function mockSql(
 
     if (
       orderId !== order.id ||
+      order.payment_option !== "prepaid" ||
+      !["razorpay", "dev"].includes(order.provider) ||
       order.status !== "pending" ||
       order.paid_at !== null ||
       order.provider_ref !== null
