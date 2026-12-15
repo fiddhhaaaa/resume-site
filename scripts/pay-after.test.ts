@@ -90,6 +90,7 @@ const RID = "22222222-2222-4222-8222-222222222222";
 const REF = "PG-REQ-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const TOKEN = "TestPrivateOrderToken123456789";
 const TERMS = "2026-12-15T10:00:00.000Z";
+const LEAD_ID = "33333333-3333-4333-8333-333333333333";
 
 function req(body: unknown, origin = SITE) {
   return new Request(SITE, {
@@ -122,7 +123,7 @@ function row(extra = {}) {
     id: RID,
     public_reference: REF,
     order_id: null,
-    lead_id: null,
+    lead_id: LEAD_ID,
     report_id: null,
     report_request_id: null,
     name: "Test Customer",
@@ -135,6 +136,8 @@ function row(extra = {}) {
     status: "resume_ready",
     source: "direct",
     terms_accepted_at: TERMS,
+    contacted_at: TERMS,
+    whatsapp_confirmed_at: TERMS,
     checkout_creation_status: "not_started",
     ...extra,
   };
@@ -167,15 +170,61 @@ function locks(q: string) {
     q.startsWith("lock table");
 }
 
+function claimReportLock(q: string) {
+  return (
+    q ===
+      "select r.id from public.reports r inner join public.service_requests sr on sr.report_id = r.id where sr.public_reference = ? for update of r" ||
+    q ===
+      "select rr.id from public.report_requests rr inner join public.service_requests sr on sr.report_request_id = rr.id where sr.public_reference = ? for update of rr"
+  );
+}
+
+function customerAssociationQuery(q: string) {
+  return (
+    q.startsWith("select sr.id from public.service_requests sr") &&
+    q.includes("inner join public.leads l") &&
+    q.endsWith("for update of l")
+  );
+}
+
+function customerAssociation(request: ReturnType<typeof row>) {
+  const eligible =
+    request.lead_id === LEAD_ID &&
+    typeof request.name === "string" &&
+    request.name.trim().length > 0 &&
+    request.name.trim().length <= 100 &&
+    request.name.trim().toLowerCase() === "test customer" &&
+    typeof request.phone_number === "string" &&
+    /^[+][1-9][0-9]{7,14}$/.test(request.phone_number) &&
+    request.phone_number === "+919876543210" &&
+    request.contacted_at !== null &&
+    request.whatsapp_confirmed_at !== null &&
+    request.terms_accepted_at !== null &&
+    !String(request.email ?? "")
+      .toLowerCase()
+      .endsWith("@deleted.invalid") &&
+    ["direct", "manual"].includes(request.source) &&
+    request.report_id === null &&
+    request.report_request_id === null;
+
+  return eligible ? [{ id: request.id }] : [];
+}
+
 function claim(extra = {}) {
   m.tx.mockImplementation(async (s) => {
     const q = query(s);
 
     if (locks(q)) return [];
 
+    if (claimReportLock(q)) return [];
+
+    if (customerAssociationQuery(q)) {
+      return customerAssociation(row(extra));
+    }
+
     if (
       q.includes("from public.service_requests") &&
-      q.includes("for update")
+      q.endsWith("for update")
     ) return [row(extra)];
 
     if (q.startsWith("insert into public.orders"))
@@ -198,7 +247,35 @@ function confirmation(
 
     if (locks(q)) return [];
 
-    if (q.startsWith("select id"))
+    if (
+      q ===
+        "select r.id from public.reports r inner join public.orders o on o.report_id = r.id where o.id = ?::uuid for update of r" ||
+      q ===
+        "select rr.id from public.report_requests rr inner join public.orders o on o.report_request_id = rr.id where o.id = ?::uuid for update of rr"
+    ) {
+      return [];
+    }
+
+    // Direct orders do not require ATS conversion.
+
+    if (
+      q ===
+      "select id, source, report_id, report_request_id from public.orders where id = ?::uuid for update"
+    ) {
+      return orders === 1
+        ? [{
+            id: ID,
+            source: "direct",
+            report_id: null,
+            report_request_id: null,
+          }]
+        : [];
+    }
+
+    if (
+      q ===
+      "select id from public.service_requests where order_id = ?::uuid for update"
+    )
       return Array.from(
         { length: requests },
         () => ({ id: RID })
@@ -516,7 +593,7 @@ describe("6G.2 - Executive payment link", () => {
     expect(queries().slice(0, 4)).toEqual([
       "set local lock_timeout = '5s'",
       "set local statement_timeout = '15s'",
-      "lock table public.orders in row exclusive mode",
+      "lock table public.reports, public.report_requests, public.leads, public.orders in row exclusive mode",
       "lock table public.service_requests in row exclusive mode",
     ]);
   });
@@ -527,7 +604,20 @@ describe("6G.2 - Executive payment link", () => {
 
       if (locks(q)) return [];
 
-      if (q.includes("from public.service_requests")) {
+      if (claimReportLock(q)) return [];
+
+      if (customerAssociationQuery(q)) {
+        return customerAssociation(row({
+          order_id: ID,
+          status: "awaiting_payment",
+          checkout_creation_status: "created",
+        }));
+      }
+
+      if (
+        q.includes("from public.service_requests") &&
+        q.endsWith("for update")
+      ) {
         return [row({
           order_id: ID,
           status: "awaiting_payment",
@@ -681,7 +771,7 @@ describe("6G.3 - Payment confirmation", () => {
     expect(queries().slice(0, 4)).toEqual([
       "set local lock_timeout = '5s'",
       "set local statement_timeout = '15s'",
-      "lock table public.orders in row exclusive mode",
+      "lock table public.reports, public.report_requests, public.leads, public.orders in row exclusive mode",
       "lock table public.service_requests in row exclusive mode",
     ]);
   });

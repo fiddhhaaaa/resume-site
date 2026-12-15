@@ -28,7 +28,10 @@
     "test:privacy-rollback": "tsx --env-file=.env.local scripts/test-privacy-rollback.ts",
     "test:payment-availability": "tsx --conditions=react-server scripts/test-payment-availability.ts",
     "test:payment-launch-api": "tsx --conditions=react-server scripts/test-payment-launch-api.ts",
-    "test:payment-security": "tsx --conditions=react-server scripts/test-payment-security.ts"
+    "test:payment-security": "tsx --conditions=react-server scripts/test-payment-security.ts",
+    "test:stripe-security": "tsx --conditions=react-server scripts/test-stripe-security.ts",
+    "test:stripe-checkout": "tsx --conditions=react-server scripts/test-stripe-checkout.ts",
+    "test:payment-vitest": "vitest run"
   },
   "dependencies": {
     "jszip": "^3.10.2",

@@ -24,7 +24,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/db", () => ({
-  db: () => mocks.sql,
+  db: () => Object.assign(mocks.sql, {
+    begin: async (
+      callback: (tx: typeof mocks.sql) => Promise<unknown>
+    ) => callback(mocks.sql),
+  }),
 }));
 
 vi.mock("@/lib/email/send", () => ({
@@ -407,6 +411,76 @@ async function mockSql(
   ...values: unknown[]
 ): Promise<unknown[]> {
   const query = normalizeSql(strings);
+
+  // Transaction configuration.
+
+  if (
+    query === "set local lock_timeout = '5s'" ||
+    query === "set local statement_timeout = '15s'"
+  ) {
+    requireSql(
+      values.length === 0,
+      "Unexpected transaction configuration parameters."
+    );
+
+    return [];
+  }
+
+  // Privacy-compatible table lock order.
+
+  if (
+    query ===
+    "lock table public.reports, public.report_requests, public.leads, public.orders, public.service_requests in row exclusive mode"
+  ) {
+    requireSql(
+      values.length === 0,
+      "Unexpected table lock parameters."
+    );
+
+    return [];
+  }
+
+  // Lock associated reports before payment confirmation.
+
+  if (
+    query ===
+      "select r.id from public.reports r inner join public.orders o on o.report_id = r.id where o.id = ?::uuid for update of r" ||
+    query ===
+      "select rr.id from public.report_requests rr inner join public.orders o on o.report_request_id = rr.id where o.id = ?::uuid for update of rr"
+  ) {
+    requireSql(
+      values.length === 1,
+      "Unexpected report lock parameters."
+    );
+
+    return [];
+  }
+
+  // Existing Stripe verification fixtures
+  // represent direct orders, not ATS conversions.
+
+  if (
+    query ===
+    "select id, source, report_id, report_request_id from public.orders where id = ?::uuid for update"
+  ) {
+    requireSql(
+      values.length === 1 &&
+      order !== null &&
+      values[0] === order?.id,
+      "Unexpected report conversion order lookup."
+    );
+
+    if (!order) {
+      return [];
+    }
+
+    return [{
+      id: order.id,
+      source: "direct",
+      report_id: null,
+      report_request_id: null,
+    }];
+  }
 
   // Local Stripe order lookup.
 
