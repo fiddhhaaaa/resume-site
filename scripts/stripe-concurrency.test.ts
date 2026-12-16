@@ -713,6 +713,7 @@ async function mockSql(
       "where id = ?::uuid",
 
       "and provider = 'stripe'",
+      "and payment_mode = 'test'",
 
       "and provider_order_id = ?",
 

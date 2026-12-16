@@ -129,7 +129,15 @@ export async function markOrderPaid({
 
       and payment_option = 'prepaid'
 
-      and provider in ('razorpay', 'dev')
+      and (
+        (provider = 'razorpay'
+          and payment_mode = 'test'
+          and ${providerRef} ~ '^pay_[A-Za-z0-9]{1,64}$')
+        or
+        (provider = 'dev'
+          and payment_mode = 'dev'
+          and ${providerRef} = 'dev-' || id::text)
+      )
 
       and status = 'pending'
 
@@ -431,6 +439,8 @@ export async function markStripeOrderPaid({
     where id = ${orderId}::uuid
 
       and provider = 'stripe'
+
+      and payment_mode = 'test'
 
       and provider_order_id = ${sessionId}
 

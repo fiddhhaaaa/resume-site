@@ -246,6 +246,8 @@ export async function markPayAfterOrderPaid(
           and provider =
             ${input.provider}
 
+          and payment_mode = 'test'
+
           and provider_order_id =
             ${input.providerOrderId}
 
@@ -334,6 +336,8 @@ export async function markPayAfterOrderPaid(
 
               and o.provider =
                 ${input.provider}
+
+              and o.payment_mode = 'test'
 
               and o.provider_order_id =
                 ${input.providerOrderId}

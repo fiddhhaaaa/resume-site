@@ -281,17 +281,21 @@ function confirmation(
         () => ({ id: RID })
       );
 
-    if (q.startsWith("update public.orders"))
+    if (q.startsWith("update public.orders")) {
+      expect(q).toContain("and payment_mode = 'test'");
       return Array.from(
         { length: orders },
         () => ({ id: ID })
       );
+    }
 
-    if (q.startsWith("update public.service_requests"))
+    if (q.startsWith("update public.service_requests")) {
+      expect(q).toContain("and o.payment_mode = 'test'");
       return Array.from(
         { length: converted },
         () => ({ id: RID })
       );
+    }
 
     throw new Error(`Unexpected SQL: ${q}`);
   });

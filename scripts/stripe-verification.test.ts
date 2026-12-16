@@ -547,6 +547,7 @@ async function mockSql(
     const required = [
       "where id = ?::uuid",
       "and provider = 'stripe'",
+      "and payment_mode = 'test'",
       "and provider_order_id = ?",
       "and country = 'ae'",
       "and currency = 'aed'",
