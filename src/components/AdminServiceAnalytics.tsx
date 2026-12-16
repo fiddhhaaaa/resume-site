@@ -149,26 +149,39 @@ function PaymentMarket({
     <Panel title={title}>
       <div className="rounded-lg bg-zinc-50 p-4">
         <p className="text-xs font-medium text-zinc-500">
-          Gross recorded payments
+          Gross recorded live payments
         </p>
 
         <p className="mt-2 break-words text-2xl font-extrabold text-zinc-900">
           {money(
-            data.recordedAmountMinor,
+            data.liveAmountMinor,
             currency
           )}
         </p>
 
         <p className="mt-1 text-xs text-zinc-500">
-          {formatMetric(data.paidOrders)}
-          {" "}recorded paid orders
+          {formatMetric(data.liveOrders)}
+          {" "}recorded live paid orders
         </p>
       </div>
 
       <div className="mt-4">
         <p className="text-xs font-bold uppercase tracking-wide text-zinc-500">
-          Payment options
+          Payment options · all environments
         </p>
+
+        <Metric
+          label="All recorded paid orders"
+          value={data.paidOrders}
+        />
+
+        <Metric
+          label="All recorded payments"
+          value={money(
+            data.recordedAmountMinor,
+            currency
+          )}
+        />
 
         <Metric
           label="Prepaid orders"
@@ -225,6 +238,19 @@ function PaymentMarket({
         <p className="text-xs font-bold uppercase tracking-wide text-zinc-500">
           Payment environment
         </p>
+
+        <Metric
+          label="Live orders"
+          value={data.liveOrders}
+        />
+
+        <Metric
+          label="Live payments"
+          value={money(
+            data.liveAmountMinor,
+            currency
+          )}
+        />
 
         <Metric
           label="Sandbox orders"
@@ -363,12 +389,12 @@ export default function AdminServiceAnalytics({
         </p>
 
         <p className="mt-2 text-xs leading-relaxed text-amber-800">
-          Recorded payment totals may include sandbox
-          and development transactions. Razorpay payment
-          environments cannot be determined from stored
-          payment IDs alone. These figures are not
-          confirmed live revenue, net earnings or
-          bank settlements.
+          Live payment totals use the stored payment
+          mode and consistent gateway identifiers.
+          Sandbox, development and unclassified payments
+          are excluded from live totals. Recorded live
+          payments are not independently verified bank
+          settlements, net earnings or accounting revenue.
         </p>
       </div>
 
@@ -431,6 +457,11 @@ export default function AdminServiceAnalytics({
         <Metric
           label="Gateway-associated records"
           value={payments.gatewayAssociatedOrders}
+        />
+
+        <Metric
+          label="Recorded live payment records"
+          value={payments.liveOrders}
         />
 
         <Metric

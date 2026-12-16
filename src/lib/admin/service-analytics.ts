@@ -16,6 +16,9 @@ export type MarketPaymentAnalytics = {
   pendingOrders: number;
   pendingAmountMinor: number;
 
+  liveOrders: number;
+  liveAmountMinor: number;
+
   sandboxOrders: number;
   sandboxAmountMinor: number;
 
@@ -34,6 +37,7 @@ export type ServiceAnalytics = {
     recordedPaidOrders: number;
     gatewayAssociatedOrders: number;
     developmentOrders: number;
+    liveOrders: number;
     sandboxOrders: number;
     unclassifiedOrders: number;
   };
@@ -87,6 +91,9 @@ type MarketRow = {
 
   pending_orders: number;
   pending_amount: string;
+
+  live_orders: number;
+  live_amount: string;
 
   sandbox_orders: number;
   sandbox_amount: string;
@@ -166,6 +173,9 @@ function emptyMarket(): MarketPaymentAnalytics {
     pendingOrders: 0,
     pendingAmountMinor: 0,
 
+    liveOrders: 0,
+    liveAmountMinor: 0,
+
     sandboxOrders: 0,
     sandboxAmountMinor: 0,
 
@@ -207,6 +217,12 @@ function mapMarket(
 
     pendingAmountMinor:
       safeNumber(row.pending_amount),
+
+    liveOrders:
+      safeNumber(row.live_orders),
+
+    liveAmountMinor:
+      safeNumber(row.live_amount),
 
     sandboxOrders:
       safeNumber(row.sandbox_orders),
@@ -261,23 +277,14 @@ export async function getServiceAnalytics():
 
           CASE
             WHEN provider = 'dev'
+              AND payment_mode = 'dev'
               THEN 'development'
 
-            WHEN provider = 'stripe'
-              AND country = 'AE'
-              AND currency = 'AED'
-              AND provider_order_id ~
-                '^cs_test_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
-              AND provider_ref ~
-                '^pi_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
-              THEN 'sandbox'
-
-            ELSE 'unclassified'
-          END AS payment_environment,
-
-          (
+            WHEN payment_mode = 'test'
+              AND (
             (
               provider = 'razorpay'
+              AND payment_mode IN ('test', 'live')
               AND country = 'IN'
               AND currency = 'INR'
               AND provider_order_id ~
@@ -290,8 +297,90 @@ export async function getServiceAnalytics():
               provider = 'stripe'
               AND country = 'AE'
               AND currency = 'AED'
+              AND (
+                (
+                  payment_mode = 'test'
+                  AND provider_order_id ~
+                    '^cs_test_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+                )
+                OR (
+                  payment_mode = 'live'
+                  AND provider_order_id ~
+                    '^cs_live_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+                )
+              )
+              AND provider_ref ~
+                '^pi_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+            )
+          )
+              THEN 'sandbox'
+
+            WHEN payment_mode = 'live'
+              AND (
+            (
+              provider = 'razorpay'
+              AND payment_mode IN ('test', 'live')
+              AND country = 'IN'
+              AND currency = 'INR'
               AND provider_order_id ~
-                '^cs_(test|live)_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+                '^order_[A-Za-z0-9]{1,64}$'
+              AND provider_ref ~
+                '^pay_[A-Za-z0-9]{1,64}$'
+            )
+            OR
+            (
+              provider = 'stripe'
+              AND country = 'AE'
+              AND currency = 'AED'
+              AND (
+                (
+                  payment_mode = 'test'
+                  AND provider_order_id ~
+                    '^cs_test_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+                )
+                OR (
+                  payment_mode = 'live'
+                  AND provider_order_id ~
+                    '^cs_live_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+                )
+              )
+              AND provider_ref ~
+                '^pi_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+            )
+          )
+              THEN 'live'
+
+            ELSE 'unclassified'
+          END AS payment_environment,
+
+          (
+            (
+              provider = 'razorpay'
+              AND payment_mode IN ('test', 'live')
+              AND country = 'IN'
+              AND currency = 'INR'
+              AND provider_order_id ~
+                '^order_[A-Za-z0-9]{1,64}$'
+              AND provider_ref ~
+                '^pay_[A-Za-z0-9]{1,64}$'
+            )
+            OR
+            (
+              provider = 'stripe'
+              AND country = 'AE'
+              AND currency = 'AED'
+              AND (
+                (
+                  payment_mode = 'test'
+                  AND provider_order_id ~
+                    '^cs_test_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+                )
+                OR (
+                  payment_mode = 'live'
+                  AND provider_order_id ~
+                    '^cs_live_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+                )
+              )
               AND provider_ref ~
                 '^pi_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
             )
@@ -357,6 +446,16 @@ export async function getServiceAnalytics():
 
         count(*) FILTER (
           WHERE paid_at IS NOT NULL
+            AND payment_environment = 'live'
+        )::int AS live_orders,
+
+        coalesce(sum(amount) FILTER (
+          WHERE paid_at IS NOT NULL
+            AND payment_environment = 'live'
+        ), 0)::text AS live_amount,
+
+        count(*) FILTER (
+          WHERE paid_at IS NOT NULL
             AND payment_environment = 'sandbox'
         )::int AS sandbox_orders,
 
@@ -403,6 +502,7 @@ export async function getServiceAnalytics():
           (
             (
               o.provider = 'razorpay'
+              AND o.payment_mode IN ('test', 'live')
               AND o.country = 'IN'
               AND o.currency = 'INR'
               AND o.provider_order_id ~
@@ -415,8 +515,18 @@ export async function getServiceAnalytics():
               o.provider = 'stripe'
               AND o.country = 'AE'
               AND o.currency = 'AED'
-              AND o.provider_order_id ~
-                '^cs_test_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+              AND (
+                (
+                  o.payment_mode = 'test'
+                  AND o.provider_order_id ~
+                    '^cs_test_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+                )
+                OR (
+                  o.payment_mode = 'live'
+                  AND o.provider_order_id ~
+                    '^cs_live_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+                )
+              )
               AND o.provider_ref ~
                 '^pi_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
             )
@@ -723,6 +833,11 @@ export async function getServiceAnalytics():
         developmentOrders: safeNumber(
           india.developmentOrders +
           uae.developmentOrders
+        ),
+
+        liveOrders: safeNumber(
+          india.liveOrders +
+          uae.liveOrders
         ),
 
         sandboxOrders: safeNumber(
