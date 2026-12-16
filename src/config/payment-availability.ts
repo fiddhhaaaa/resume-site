@@ -1,4 +1,3 @@
-
 import "server-only";
 
 import type {
@@ -28,11 +27,12 @@ export type CountryPaymentAvailability = {
 // IMPLEMENTATION READINESS
 // --------------------------------------------------
 
-// Implementation readiness cannot be overridden
-// by environment variables.
+// Prepaid implementation readiness remains unchanged.
 //
-// Pay-after remains disabled until the complete
-// payment and delivery workflow is validated.
+// Pay-after implementation readiness is restricted
+// to explicitly approved sandbox testing.
+//
+// UAE pay-after remains disabled.
 
 const IMPLEMENTATION_READY: Record<
   CountryCode,
@@ -40,7 +40,7 @@ const IMPLEMENTATION_READY: Record<
 > = {
   IN: {
     prepaid: true,
-    pay_after: false,
+    pay_after: true,
   },
 
   AE: {
@@ -186,6 +186,44 @@ function isPayAfterProviderReady(
 }
 
 // --------------------------------------------------
+// PAY-AFTER SANDBOX IMPLEMENTATION READINESS
+// --------------------------------------------------
+
+// Initial rollout is restricted to India on
+// Vercel Preview.
+//
+// Production, local development, unknown deployment
+// environments and UAE pay-after fail closed.
+//
+// The readiness flag is evaluated dynamically.
+
+function isPayAfterImplementationReady(
+  country: CountryCode
+): boolean {
+  if (country !== "IN") {
+    return false;
+  }
+
+  if (!IMPLEMENTATION_READY[country].pay_after) {
+    return false;
+  }
+
+  if (process.env.VERCEL_ENV !== "preview") {
+    return false;
+  }
+
+  if (
+    !isEnabled(
+      process.env.PAY_AFTER_IN_PREVIEW_READY
+    )
+  ) {
+    return false;
+  }
+
+  return isPayAfterProviderReady(country);
+}
+
+// --------------------------------------------------
 // PREPAID SERVICE AVAILABILITY
 // --------------------------------------------------
 
@@ -211,8 +249,9 @@ export function isPrepaidAvailable(
 // PAY-AFTER SERVICE REQUEST AVAILABILITY
 // --------------------------------------------------
 
-// Customers may request a service independently
-// of payment gateway availability.
+// During the initial sandbox rollout, service
+// requests require an approved Preview environment
+// and an enabled sandbox payment provider.
 //
 // Creating a service request does not create
 // a payment order or authorize payment collection.
@@ -228,7 +267,7 @@ export function isPayAfterAvailable(
   }
 
   return (
-    IMPLEMENTATION_READY[country].pay_after &&
+    isPayAfterImplementationReady(country) &&
     isPayAfterGloballyEnabled() &&
     isCountryPayAfterEnabled(country)
   );

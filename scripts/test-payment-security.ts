@@ -68,6 +68,7 @@ const ENV_KEYS = [
   "PREPAID_IN_ENABLED",
   "PREPAID_AE_ENABLED",
   "PAY_AFTER_ENABLED",
+  "PAY_AFTER_IN_PREVIEW_READY",
   "PAY_AFTER_IN_ENABLED",
   "PAY_AFTER_AE_ENABLED",
 ] as const;
@@ -117,6 +118,7 @@ function resetEnvironment() {
     PREPAID_AE_ENABLED: "false",
 
     PAY_AFTER_ENABLED: "false",
+    PAY_AFTER_IN_PREVIEW_READY: "false",
     PAY_AFTER_IN_ENABLED: "false",
     PAY_AFTER_AE_ENABLED: "false",
   });

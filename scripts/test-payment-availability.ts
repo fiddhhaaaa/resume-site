@@ -43,6 +43,7 @@ const env = process.env as Record<
 const ENV_KEYS = [
   "PREPAID_ENABLED",
   "PAY_AFTER_ENABLED",
+  "PAY_AFTER_IN_PREVIEW_READY",
   "PREPAID_IN_ENABLED",
   "PREPAID_AE_ENABLED",
   "PAY_AFTER_IN_ENABLED",
@@ -81,6 +82,7 @@ for (const key of ENV_KEYS) {
 const BASE_ENVIRONMENT: TestEnvironment = {
   PREPAID_ENABLED: "false",
   PAY_AFTER_ENABLED: "false",
+  PAY_AFTER_IN_PREVIEW_READY: "false",
 
   PREPAID_IN_ENABLED: "false",
   PREPAID_AE_ENABLED: "false",

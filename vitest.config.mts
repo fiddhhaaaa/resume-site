@@ -40,6 +40,19 @@ export default defineConfig({
   test: {
     environment: "node",
 
+    // Pay-after Preview readiness must remain
+    // disabled by default in regression tests.
+    //
+    // Dedicated readiness tests may explicitly
+    // override this value using vi.stubEnv().
+    //
+    // This configuration applies only to Vitest
+    // and does not modify application environments.
+
+    env: {
+      PAY_AFTER_IN_PREVIEW_READY: "false",
+    },
+
     include: [
       "scripts/**/*.test.ts",
     ],
