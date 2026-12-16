@@ -23,13 +23,14 @@ import { db } from "@/lib/db";
 import { formatMoney } from "@/lib/pricing";
 
 import {
-  isRazorpaySandboxEnabled,
-} from "@/lib/payments/razorpay";
+  getPaymentMode,
+  matchesStripeSessionMode,
+} from "@/lib/payments/payment-mode";
 
 import {
-  isStripeSandboxEnabled,
-  isStripeCheckoutSessionId,
-} from "@/lib/payments/stripe";
+  isRazorpaySandboxEnabled,
+  isRazorpayLiveEnabled,
+} from "@/lib/payments/razorpay";
 
 // --------------------------------------------------
 // PAGE METADATA
@@ -76,6 +77,7 @@ type Row = {
   currency: string;
   amount: number;
   provider: string;
+  payment_mode: string | null;
   provider_order_id: string | null;
   paid_at: Date | string | null;
   whatsapp_contacted_at: Date | string | null;
@@ -97,35 +99,55 @@ type Row = {
 function getRecoveryProvider(
   order: Row
 ): RecoveryProvider | null {
-  // Preserve existing Razorpay recovery.
+  if (
+    order.payment_mode !== "test" &&
+    order.payment_mode !== "live"
+  ) {
+    return null;
+  }
+
+  const mode = order.payment_mode;
+
+  if (
+    order.payment_option !== "prepaid" &&
+    order.payment_option !== "pay_after"
+  ) {
+    return null;
+  }
+
+  if (
+    !Number.isSafeInteger(order.amount) ||
+    order.amount <= 0
+  ) {
+    return null;
+  }
 
   if (
     order.provider === "razorpay" &&
     order.country === "IN" &&
     order.currency === "INR" &&
-    Boolean(order.provider_order_id) &&
-    isRazorpaySandboxEnabled()
+    typeof order.provider_order_id === "string" &&
+    /^order_[A-Za-z0-9]{1,64}$/.test(
+      order.provider_order_id
+    ) &&
+    getPaymentMode("razorpay") === mode &&
+    (
+      isRazorpaySandboxEnabled() ||
+      isRazorpayLiveEnabled()
+    )
   ) {
     return "razorpay";
   }
-
-  // Stripe recovery is restricted to
-  // eligible UAE sandbox orders.
 
   if (
     order.provider === "stripe" &&
     order.country === "AE" &&
     order.currency === "AED" &&
-    (
-      order.payment_option === "prepaid" ||
-      order.payment_option === "pay_after"
-    ) &&
-    Number.isSafeInteger(order.amount) &&
-    order.amount > 0 &&
-    isStripeCheckoutSessionId(
-      order.provider_order_id
-    ) &&
-    isStripeSandboxEnabled()
+    getPaymentMode("stripe") === mode &&
+    matchesStripeSessionMode(
+      order.provider_order_id,
+      mode
+    )
   ) {
     return "stripe";
   }
@@ -364,11 +386,9 @@ function OrderSummary({
 // --------------------------------------------------
 // PAYMENT ENVIRONMENT NOTICE
 //
-// Stripe currently supports sandbox
-// payments only.
-//
-// Identify existing Stripe test orders
-// even if sandbox availability is disabled.
+// Identify test payments using the stored
+// payment mode, independently of gateway
+// availability or current environment.
 // --------------------------------------------------
 
 function PaymentEnvironmentNotice({
@@ -378,15 +398,10 @@ function PaymentEnvironmentNotice({
 }) {
   const isSandboxPayment =
     (
-      order.provider === "razorpay" &&
-      isRazorpaySandboxEnabled()
-    ) ||
-    (
-      order.provider === "stripe" &&
-      isStripeCheckoutSessionId(
-        order.provider_order_id
-      )
-    );
+      order.provider === "razorpay" ||
+      order.provider === "stripe"
+    ) &&
+    order.payment_mode === "test";
 
   if (isSandboxPayment) {
     return (
@@ -785,6 +800,7 @@ async function OrderStatus({
       currency,
       amount,
       provider,
+      payment_mode,
       provider_order_id,
       paid_at,
       whatsapp_contacted_at,

@@ -137,6 +137,8 @@ export async function convertPaidReport(
             (
               o.provider = 'razorpay'
 
+              AND o.payment_mode IN ('test', 'live')
+
               AND o.country = 'IN'
 
               AND o.currency = 'INR'
@@ -155,8 +157,18 @@ export async function convertPaidReport(
 
               AND o.currency = 'AED'
 
-              AND o.provider_order_id ~
-                '^cs_test_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+              AND (
+                (
+                  o.payment_mode = 'test'
+                  AND o.provider_order_id ~
+                    '^cs_test_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+                )
+                OR (
+                  o.payment_mode = 'live'
+                  AND o.provider_order_id ~
+                    '^cs_live_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+                )
+              )
 
               AND o.provider_ref ~
                 '^pi_[A-Za-z0-9][A-Za-z0-9]{0,255}$'

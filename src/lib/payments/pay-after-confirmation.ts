@@ -3,7 +3,11 @@ import "server-only";
 
 import { db } from "@/lib/db";
 
-import { resolveOrderPaymentMode, type PaymentMode } from "@/lib/payments/payment-mode";
+import {
+  resolveOrderPaymentMode,
+  matchesStripeSessionMode,
+  type PaymentMode,
+} from "@/lib/payments/payment-mode";
 
 import {
   convertPaidReport,
@@ -11,11 +15,12 @@ import {
 
 import {
   isRazorpaySandboxEnabled,
+  isRazorpayLiveEnabled,
 } from "@/lib/payments/razorpay";
 
 import {
   isStripeSandboxEnabled,
-  isStripeCheckoutSessionId,
+  isStripeLiveEnabled,
   isStripePaymentIntentId,
 } from "@/lib/payments/stripe";
 
@@ -42,18 +47,27 @@ const RAZORPAY_PAYMENT_RE =
   /^pay_[A-Za-z0-9]{1,64}$/;
 
 function assertProviderAvailable(
-  provider: PayAfterConfirmation["provider"]
+  provider: PayAfterConfirmation["provider"],
+  mode: PaymentMode
 ): void {
   if (
     provider === "razorpay" &&
-    isRazorpaySandboxEnabled()
+    (
+      mode === "test"
+        ? isRazorpaySandboxEnabled()
+        : isRazorpayLiveEnabled()
+    )
   ) {
     return;
   }
 
   if (
     provider === "stripe" &&
-    isStripeSandboxEnabled()
+    (
+      mode === "test"
+        ? isStripeSandboxEnabled()
+        : isStripeLiveEnabled()
+    )
   ) {
     return;
   }
@@ -64,7 +78,8 @@ function assertProviderAvailable(
 }
 
 function validateConfirmation(
-  input: PayAfterConfirmation
+  input: PayAfterConfirmation,
+  mode: PaymentMode
 ): void {
   if (
     typeof input.orderId !== "string" ||
@@ -97,8 +112,9 @@ function validateConfirmation(
 
   if (input.provider === "stripe") {
     if (
-      !isStripeCheckoutSessionId(
-        input.providerOrderId
+      !matchesStripeSessionMode(
+        input.providerOrderId,
+        mode
       ) ||
       !isStripePaymentIntentId(
         input.providerRef
@@ -124,17 +140,19 @@ function validateConfirmation(
 export async function markPayAfterOrderPaid(
   input: PayAfterConfirmation
 ): Promise<boolean> {
-  validateConfirmation(input);
-
   const mode = input.paymentMode ?? "test";
+
+  if (mode !== "test" && mode !== "live") {
+    throw new Error("Invalid payment confirmation mode.");
+  }
+
+  validateConfirmation(input, mode);
 
   if (mode !== resolveOrderPaymentMode(input.provider)) {
     throw new Error("Payment confirmation mode mismatch.");
   }
 
-  assertProviderAvailable(
-    input.provider
-  );
+  assertProviderAvailable(input.provider, mode);
 
   const country =
     input.provider === "razorpay"
@@ -178,9 +196,7 @@ export async function markPayAfterOrderPaid(
         IN ROW EXCLUSIVE MODE
       `;
 
-      assertProviderAvailable(
-        input.provider
-      );
+      assertProviderAvailable(input.provider, mode);
 
       // Lock report associations before
       // locking the linked service request.
