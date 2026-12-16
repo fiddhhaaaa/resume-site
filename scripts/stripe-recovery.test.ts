@@ -134,6 +134,7 @@ function createOrder(
     id: ORDER_ID,
     token: TOKEN,
     provider: "stripe",
+    payment_mode: "test",
     provider_order_id: SESSION_ID,
     provider_ref: null,
     country: "AE",
@@ -533,7 +534,7 @@ beforeEach(async () => {
       );
 
       expect(query).toContain(
-        "where token = ?"
+        "where token = ? and provider = 'stripe' and payment_mode = ?"
       );
 
       expect(query).toMatch(
@@ -544,9 +545,7 @@ beforeEach(async () => {
         "limit 2"
       );
 
-      expect(values).toEqual([
-        TOKEN,
-      ]);
+      expect(values).toEqual([TOKEN, "test"]);
 
       databaseReads++;
 
@@ -2252,7 +2251,7 @@ describe(
         await expect(
           recoverStripePayment(TOKEN)
         ).rejects.toThrow(
-          "Stripe sandbox operations are unavailable."
+          "Payment mode is unavailable."
         );
 
         expectNoConfirmation();

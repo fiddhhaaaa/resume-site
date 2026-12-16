@@ -1,3 +1,4 @@
+import { requirePaymentMode, matchesStripeSessionMode, matchesStripeLiveMode } from "@/lib/payments/payment-mode";
 
 import "server-only";
 
@@ -6,10 +7,8 @@ import type Stripe from "stripe";
 import { db } from "@/lib/db";
 
 import {
-  assertStripeSandboxEnabled,
-  getStripeConfig,
-  getStripeClient,
-  isStripeCheckoutSessionId,
+  getStripeModeConfig,
+  getStripeModeClient,
   isStripePaymentIntentId,
 } from "@/lib/payments/stripe";
 
@@ -46,6 +45,7 @@ export type StripeRecoveryOrder = {
   id: string;
   token: string;
   provider: string;
+  payment_mode: string | null;
   provider_order_id: string | null;
   provider_ref: string | null;
   country: string;
@@ -112,6 +112,7 @@ async function findOrder(
       id,
       token,
       provider,
+      payment_mode,
       provider_order_id,
       provider_ref,
       country,
@@ -124,6 +125,8 @@ async function findOrder(
     from public.orders
 
     where token = ${token}
+      and provider = 'stripe'
+      and payment_mode = ${requirePaymentMode("stripe")}
 
       and (
         email is null
@@ -173,9 +176,7 @@ function isConfirmedOrder(
   return (
     isEligibleOrder(order) &&
     order.paid_at !== null &&
-    isStripeCheckoutSessionId(
-      order.provider_order_id
-    ) &&
+    matchesStripeSessionMode(order.provider_order_id, requirePaymentMode("stripe")) &&
     isStripePaymentIntentId(
       order.provider_ref
     ) &&
@@ -204,6 +205,7 @@ function matchesOriginalOrder(
     current.id === original.id &&
     current.token === original.token &&
     current.provider === original.provider &&
+    current.payment_mode === original.payment_mode &&
     current.provider_order_id ===
       original.provider_order_id &&
     current.country === original.country &&
@@ -246,9 +248,9 @@ function matchesSession(
     session !== null &&
     typeof session === "object" &&
     session.object === "checkout.session" &&
-    isStripeCheckoutSessionId(session.id) &&
+    matchesStripeSessionMode(session.id, requirePaymentMode("stripe")) &&
     session.id === order.provider_order_id &&
-    session.livemode === false &&
+    matchesStripeLiveMode(session.livemode, requirePaymentMode("stripe")) &&
     session.mode === "payment" &&
     session.currency === "aed" &&
     session.amount_total === order.amount &&
@@ -303,7 +305,7 @@ function matchesPaymentIntent(
     typeof intent === "object" &&
     intent.object === "payment_intent" &&
     intent.id === intentId &&
-    intent.livemode === false &&
+    matchesStripeLiveMode(intent.livemode, requirePaymentMode("stripe")) &&
     intent.currency === "aed" &&
     intent.amount === order.amount &&
     matchesOrderMetadata(
@@ -390,9 +392,9 @@ export async function recoverStripePayment(
   // 1. Enforce sandbox restrictions.
   // --------------------------------------------------
 
-  assertStripeSandboxEnabled();
+  requirePaymentMode("stripe");
 
-  getStripeConfig();
+  getStripeModeConfig();
 
   // --------------------------------------------------
   // 2. Validate the private order token.
@@ -460,7 +462,7 @@ export async function recoverStripePayment(
     };
   }
 
-  if (!isStripeCheckoutSessionId(sessionId)) {
+  if (!matchesStripeSessionMode(sessionId, requirePaymentMode("stripe"))) {
     return {
       status: "invalid",
     };
@@ -470,9 +472,9 @@ export async function recoverStripePayment(
   // 6. Retrieve the existing Checkout Session.
   // --------------------------------------------------
 
-  assertStripeSandboxEnabled();
+  requirePaymentMode("stripe");
 
-  const stripe = getStripeClient();
+  const stripe = getStripeModeClient();
 
   const session =
     await stripe.checkout.sessions.retrieve(
@@ -522,7 +524,7 @@ export async function recoverStripePayment(
       };
     }
 
-    assertStripeSandboxEnabled();
+    requirePaymentMode("stripe");
 
     const result =
       await confirmStripePayment(
@@ -615,7 +617,7 @@ export async function recoverStripePayment(
   // --------------------------------------------------
 
   if (intentId) {
-    assertStripeSandboxEnabled();
+    requirePaymentMode("stripe");
 
     const intent =
       await stripe.paymentIntents.retrieve(
@@ -696,7 +698,7 @@ export async function recoverStripePayment(
     return current;
   }
 
-  assertStripeSandboxEnabled();
+  requirePaymentMode("stripe");
 
   // --------------------------------------------------
   // 12. Handle completed but unpaid sessions.

@@ -1,3 +1,4 @@
+import { getPaymentMode } from "@/lib/payments/payment-mode";
 
 import { NextResponse } from "next/server";
 
@@ -13,8 +14,7 @@ import {
 } from "@/lib/payments/pay-after-access";
 
 import {
-  isStripeSandboxEnabled,
-  getStripeConfig,
+  getStripeModeConfig,
 } from "@/lib/payments/stripe";
 
 import {
@@ -120,7 +120,7 @@ function getExpectedOrigin(): string {
 
 function isStripeRetryAvailable(): boolean {
   return (
-    isStripeSandboxEnabled() &&
+    (getPaymentMode("stripe") !== null) &&
     process.env.PREPAID_ENABLED === "true" &&
     process.env.PREPAID_AE_ENABLED === "true" &&
     isPrepaidAvailable("AE")
@@ -148,7 +148,7 @@ export async function POST(req: Request) {
     // 1. Enforce Stripe sandbox restrictions.
     // --------------------------------------------------
 
-    if (!isStripeSandboxEnabled()) {
+    if (!(getPaymentMode("stripe") !== null)) {
       return reply(
         {
           error:
@@ -158,7 +158,7 @@ export async function POST(req: Request) {
       );
     }
 
-    getStripeConfig();
+    getStripeModeConfig();
 
     // --------------------------------------------------
     // 2. Validate the request origin.
@@ -301,7 +301,7 @@ export async function POST(req: Request) {
     // 7. Recheck sandbox protection.
     // --------------------------------------------------
 
-    if (!isStripeSandboxEnabled()) {
+    if (!(getPaymentMode("stripe") !== null)) {
       return reply(
         {
           error:
@@ -330,7 +330,7 @@ export async function POST(req: Request) {
     // returning payment information.
     // --------------------------------------------------
 
-    if (!isStripeSandboxEnabled()) {
+    if (!(getPaymentMode("stripe") !== null)) {
       return reply(
         {
           error:
@@ -439,7 +439,7 @@ export async function POST(req: Request) {
 
         if (result.paymentOption === "pay_after") {
           if (
-            !isStripeSandboxEnabled() ||
+            !(getPaymentMode("stripe") !== null) ||
             !isPaymentCheckoutAvailable(
               "AE",
               "pay_after"
@@ -477,7 +477,7 @@ export async function POST(req: Request) {
           // the database access check was running.
 
           if (
-            !isStripeSandboxEnabled() ||
+            !(getPaymentMode("stripe") !== null) ||
             !isPaymentCheckoutAvailable(
               "AE",
               "pay_after"

@@ -1,11 +1,11 @@
+import { getPaymentMode } from "@/lib/payments/payment-mode";
 
 import { NextResponse } from "next/server";
 
 import { allow } from "@/lib/rate-limit";
 
 import {
-  isStripeSandboxEnabled,
-  getStripeConfig,
+  getStripeModeConfig,
 } from "@/lib/payments/stripe";
 
 import {
@@ -119,7 +119,7 @@ export async function POST(req: Request) {
     // of new checkout launch availability.
     // --------------------------------------------------
 
-    if (!isStripeSandboxEnabled()) {
+    if (!(getPaymentMode("stripe") !== null)) {
       return reply(
         {
           error:
@@ -129,7 +129,7 @@ export async function POST(req: Request) {
       );
     }
 
-    getStripeConfig();
+    getStripeModeConfig();
 
     // --------------------------------------------------
     // 2. Validate the request origin.
@@ -284,7 +284,7 @@ export async function POST(req: Request) {
     // 7. Recheck sandbox availability.
     // --------------------------------------------------
 
-    if (!isStripeSandboxEnabled()) {
+    if (!(getPaymentMode("stripe") !== null)) {
       return reply(
         {
           error:
@@ -315,7 +315,7 @@ export async function POST(req: Request) {
     // returning payment information.
     // --------------------------------------------------
 
-    if (!isStripeSandboxEnabled()) {
+    if (!(getPaymentMode("stripe") !== null)) {
       return reply(
         {
           error:
