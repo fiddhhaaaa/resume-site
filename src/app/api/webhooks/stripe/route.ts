@@ -1,13 +1,15 @@
+import { getPaymentMode, requirePaymentMode, matchesStripeLiveMode, matchesStripeSessionMode } from "@/lib/payments/payment-mode";
+
 import { NextResponse } from "next/server";
 
 import type Stripe from "stripe";
 
 import {
-  isStripeSandboxEnabled,
-  getStripeConfig,
-  getStripeClient,
-  getStripeWebhookSecret,
-  isStripeCheckoutSessionId,
+
+  getStripeModeConfig,
+  getStripeModeClient,
+  getStripeModeWebhookSecret,
+
   isStripePaymentIntentId,
 } from "@/lib/payments/stripe";
 
@@ -172,7 +174,7 @@ function isValidEvent(
     typeof event.type === "string" &&
     event.type.length > 0 &&
     event.type.length <= 200 &&
-    event.livemode === false &&
+    matchesStripeLiveMode(event.livemode, requirePaymentMode("stripe")) &&
     event.data !== null &&
     typeof event.data === "object" &&
     !Array.isArray(event.data)
@@ -218,7 +220,7 @@ export async function POST(req: Request) {
     // Live Stripe processing is not enabled.
     // --------------------------------------------------
 
-    if (!isStripeSandboxEnabled()) {
+    if (getPaymentMode("stripe") === null) {
       return reply(
         {
           error: "Webhook unavailable.",
@@ -227,10 +229,10 @@ export async function POST(req: Request) {
       );
     }
 
-    getStripeConfig();
+    getStripeModeConfig();
 
     const webhookSecret =
-      getStripeWebhookSecret();
+      getStripeModeWebhookSecret();
 
     // --------------------------------------------------
     // 2. Validate the signature header.
@@ -294,7 +296,7 @@ export async function POST(req: Request) {
     // initiate a network request.
     // --------------------------------------------------
 
-    const stripe = getStripeClient();
+    const stripe = getStripeModeClient();
 
     let event: Stripe.Event;
 
@@ -381,9 +383,9 @@ export async function POST(req: Request) {
       typeof session !== "object" ||
       Array.isArray(session) ||
       session.object !== "checkout.session" ||
-      session.livemode !== false ||
+      !matchesStripeLiveMode(session.livemode, requirePaymentMode("stripe")) ||
       session.mode !== "payment" ||
-      !isStripeCheckoutSessionId(session.id)
+      !matchesStripeSessionMode(session.id, requirePaymentMode("stripe"))
     ) {
       return reply(
         {
@@ -456,7 +458,7 @@ export async function POST(req: Request) {
     // invoking the payment verification service.
     // --------------------------------------------------
 
-    if (!isStripeSandboxEnabled()) {
+    if (getPaymentMode("stripe") === null) {
       return reply(
         {
           error: "Webhook unavailable.",

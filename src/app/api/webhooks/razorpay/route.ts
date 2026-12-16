@@ -1,8 +1,10 @@
+import { getPaymentMode } from "@/lib/payments/payment-mode";
+
 import { NextResponse } from "next/server";
 
 import {
-  isRazorpaySandboxEnabled,
-  getRazorpayConfig,
+
+  getRazorpayModeConfig,
 } from "@/lib/payments/razorpay";
 
 import {
@@ -79,7 +81,7 @@ export async function POST(req: Request) {
     // implemented or approved for launch.
     // --------------------------------------------------
 
-    if (!isRazorpaySandboxEnabled()) {
+    if (getPaymentMode("razorpay") === null) {
       return reply(
         {
           error:
@@ -92,7 +94,7 @@ export async function POST(req: Request) {
     // Validate the configured sandbox
     // payment credentials.
 
-    getRazorpayConfig();
+    getRazorpayModeConfig();
 
     // --------------------------------------------------
     // 2. Validate the webhook signature header.
