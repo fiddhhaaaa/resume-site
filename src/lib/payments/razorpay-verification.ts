@@ -11,8 +11,8 @@ import {
 } from "@/lib/payments/pay-after-confirmation";
 
 import {
-  getRazorpayConfig,
-  razorpayRequest,
+  getRazorpayModeConfig,
+  razorpayModeRequest,
 } from "./razorpay";
 
 const COMPLETED_STATUSES = [
@@ -168,7 +168,7 @@ export function verifyCheckoutSignature(
   }
 
   const { keySecret } =
-    getRazorpayConfig();
+    getRazorpayModeConfig();
 
   return verifyHmac(
     orderId + "|" + paymentId,
@@ -240,7 +240,7 @@ export async function confirmRazorpayPayment(
 
   // 2. Preserve the sandbox restriction.
 
-  getRazorpayConfig();
+  const { mode } = getRazorpayModeConfig();
 
   const sql = db();
 
@@ -265,7 +265,7 @@ export async function confirmRazorpayPayment(
 
       and provider_order_id = ${orderId}
 
-      and payment_mode = 'test'
+      and payment_mode = ${mode}
 
     limit 1
   `;
@@ -322,7 +322,7 @@ export async function confirmRazorpayPayment(
   // from Razorpay.
 
   const payment =
-    await razorpayRequest<RazorpayPayment>(
+    await razorpayModeRequest<RazorpayPayment>(
       "/payments/" + paymentId,
       "GET"
     );
@@ -367,7 +367,7 @@ export async function confirmRazorpayPayment(
   // orders without restarting their
   // service workflow or sending emails.
 
-  getRazorpayConfig();
+  if (getRazorpayModeConfig().mode !== mode) throw new Error("Payment mode changed.");
 
   const paid =
     order.payment_option === "pay_after"
@@ -377,12 +377,16 @@ export async function confirmRazorpayPayment(
           provider: "razorpay",
           providerOrderId: orderId,
           providerRef: paymentId,
+          paymentMode: mode,
           amount: order.amount,
         })
 
       : await markOrderPaid({
           orderId: order.id,
           providerRef: paymentId,
+          paymentMode: mode,
+          providerOrderId: orderId,
+          amount: order.amount,
         });
 
   if (paid) {
@@ -410,7 +414,7 @@ export async function confirmRazorpayPayment(
 
       and provider_order_id = ${orderId}
 
-      and payment_mode = 'test'
+      and payment_mode = ${mode}
 
       and country = 'IN'
 

@@ -1,3 +1,5 @@
+import { resolveOrderPaymentMode, type PaymentMode } from "@/lib/payments/payment-mode";
+
 import { db } from "@/lib/db";
 
 import {
@@ -60,10 +62,18 @@ const STRIPE_PAYMENT_INTENT_RE =
 export async function markOrderPaid({
   orderId,
   providerRef,
+  providerOrderId,
+  amount,
+  paymentMode,
 }: {
   orderId: string;
   providerRef: string;
+  paymentMode?: PaymentMode;
+  providerOrderId?: string;
+  amount?: number;
 }): Promise<boolean> {
+  const mode = paymentMode ?? "test";
+  if (providerOrderId !== undefined && mode !== resolveOrderPaymentMode("razorpay")) throw new Error("Payment mode mismatch.");
   const sql = db();
 
   // Record a confirmed payment only once.
@@ -131,7 +141,11 @@ export async function markOrderPaid({
 
       and (
         (provider = 'razorpay'
-          and payment_mode = 'test'
+          and payment_mode = ${mode}
+          and country = 'IN'
+          and currency = 'INR'
+          and provider_order_id = ${providerOrderId ?? null}
+          and amount = ${amount ?? null}
           and ${providerRef} ~ '^pay_[A-Za-z0-9]{1,64}$')
         or
         (provider = 'dev'
