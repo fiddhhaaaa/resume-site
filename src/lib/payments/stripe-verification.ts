@@ -15,7 +15,7 @@ import {
 } from "@/lib/payments/pay-after-confirmation";
 
 import {
-  getStripeConfig,
+  getStripeModeConfig,
   getStripeModeClient,
   isStripePaymentIntentId,
 } from "./stripe";
@@ -383,7 +383,7 @@ export async function confirmStripePayment(
 
   requirePaymentMode("stripe");
 
-  getStripeConfig();
+  getStripeModeConfig();
 
   // --------------------------------------------------
   // 3. Retrieve the associated local order.

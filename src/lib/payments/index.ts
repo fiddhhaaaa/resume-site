@@ -393,7 +393,7 @@ async function razorpayCheckout(
     paymentOption
   );
 
-  requirePaymentMode("razorpay");
+  const mode = requirePaymentMode("razorpay");
 
   if (
     order.provider !== "razorpay" ||
@@ -422,7 +422,7 @@ async function razorpayCheckout(
       paymentOption
     );
 
-    requirePaymentMode("razorpay");
+    if (requirePaymentMode("razorpay") !== mode) throw new Error("Checkout payment mode mismatch.");
   }
 
   const remoteOrder =
@@ -431,6 +431,8 @@ async function razorpayCheckout(
       amount: order.amount,
       currency: order.currency,
     });
+
+  if (requirePaymentMode("razorpay") !== mode) throw new Error("Checkout payment mode mismatch.");
 
   const updated =
     paymentOption === "prepaid"
@@ -445,7 +447,7 @@ async function razorpayCheckout(
             and token = ${order.token}
 
             and provider = 'razorpay'
-            and payment_mode = ${resolveOrderPaymentMode(order.provider)}
+            and payment_mode = ${mode}
 
             and country = 'IN'
 
@@ -479,7 +481,7 @@ async function razorpayCheckout(
             and o.token = ${order.token}
 
             and o.provider = 'razorpay'
-            and o.payment_mode = ${resolveOrderPaymentMode(order.provider)}
+            and o.payment_mode = ${mode}
 
             and o.country = 'IN'
 
@@ -536,7 +538,7 @@ async function razorpayCheckout(
       paymentOption
     );
 
-    requirePaymentMode("razorpay");
+    if (requirePaymentMode("razorpay") !== mode) throw new Error("Checkout payment mode mismatch.");
   }
 
   const orderUrl = new URL(
@@ -581,7 +583,7 @@ async function stripeCheckout(
     paymentOption
   );
 
-  requirePaymentMode("stripe");
+  const mode = requirePaymentMode("stripe");
 
   if (
     order.provider !== "stripe" ||
@@ -614,7 +616,7 @@ async function stripeCheckout(
         and token = ${order.token}
 
         and provider = 'stripe'
-        and payment_mode = ${resolveOrderPaymentMode(order.provider)}
+        and payment_mode = ${mode}
 
         and country = 'AE'
 
@@ -659,7 +661,7 @@ async function stripeCheckout(
     paymentOption
   );
 
-  requirePaymentMode("stripe");
+  if (requirePaymentMode("stripe") !== mode) throw new Error("Checkout payment mode mismatch.");
 
   // --------------------------------------------------
   // 3. Create a validated Checkout Session.
@@ -696,6 +698,8 @@ async function stripeCheckout(
   // identifier or confirmed payment reference.
   // --------------------------------------------------
 
+  if (requirePaymentMode("stripe") !== mode) throw new Error("Checkout payment mode mismatch.");
+
   const updated =
     paymentOption === "prepaid"
       ? await sql<{ id: string }[]>`
@@ -709,7 +713,7 @@ async function stripeCheckout(
             and token = ${order.token}
 
             and provider = 'stripe'
-            and payment_mode = ${resolveOrderPaymentMode(order.provider)}
+            and payment_mode = ${mode}
 
             and country = 'AE'
 
@@ -746,7 +750,7 @@ async function stripeCheckout(
             and o.token = ${order.token}
 
             and o.provider = 'stripe'
-            and o.payment_mode = ${resolveOrderPaymentMode(order.provider)}
+            and o.payment_mode = ${mode}
 
             and o.country = 'AE'
 
@@ -807,7 +811,7 @@ async function stripeCheckout(
     paymentOption
   );
 
-  requirePaymentMode("stripe");
+  if (requirePaymentMode("stripe") !== mode) throw new Error("Checkout payment mode mismatch.");
 
   // --------------------------------------------------
   // 6. Return checkout and private order URLs.
