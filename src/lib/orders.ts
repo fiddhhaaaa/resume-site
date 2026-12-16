@@ -1,4 +1,4 @@
-import { resolveOrderPaymentMode, type PaymentMode } from "@/lib/payments/payment-mode";
+import { resolveOrderPaymentMode, matchesStripeSessionMode, type PaymentMode } from "@/lib/payments/payment-mode";
 
 import { db } from "@/lib/db";
 
@@ -34,6 +34,7 @@ export type StripePaymentConfirmation = {
   sessionId: string;
   paymentIntentId: string;
   amount: number;
+  paymentMode?: PaymentMode;
 };
 
 // --------------------------------------------------
@@ -42,9 +43,6 @@ export type StripePaymentConfirmation = {
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const STRIPE_SESSION_RE =
-  /^cs_test_[A-Za-z0-9]{1,256}$/;
 
 const STRIPE_PAYMENT_INTENT_RE =
   /^pi_[A-Za-z0-9]{1,256}$/;
@@ -316,6 +314,7 @@ export async function markStripeOrderPaid({
   sessionId,
   paymentIntentId,
   amount,
+  paymentMode = "test",
 }: StripePaymentConfirmation): Promise<boolean> {
   // --------------------------------------------------
   // 1. Enforce independent sandbox protection.
@@ -325,8 +324,7 @@ export async function markStripeOrderPaid({
   // --------------------------------------------------
 
   if (
-    process.env.VERCEL_ENV === "production" ||
-    process.env.STRIPE_SANDBOX_ENABLED !== "true"
+    paymentMode !== resolveOrderPaymentMode("stripe")
   ) {
     throw new Error(
       "Stripe sandbox operations are unavailable."
@@ -341,7 +339,7 @@ export async function markStripeOrderPaid({
     typeof orderId !== "string" ||
     !UUID_RE.test(orderId) ||
     typeof sessionId !== "string" ||
-    !STRIPE_SESSION_RE.test(sessionId) ||
+    !matchesStripeSessionMode(sessionId, paymentMode) ||
     typeof paymentIntentId !== "string" ||
     !STRIPE_PAYMENT_INTENT_RE.test(
       paymentIntentId
@@ -425,8 +423,7 @@ export async function markStripeOrderPaid({
 
 
     if (
-      process.env.VERCEL_ENV === "production" ||
-      process.env.STRIPE_SANDBOX_ENABLED !== "true"
+      paymentMode !== resolveOrderPaymentMode("stripe")
     ) {
       throw new Error(
         "Stripe sandbox operations are unavailable."
@@ -454,7 +451,7 @@ export async function markStripeOrderPaid({
 
       and provider = 'stripe'
 
-      and payment_mode = 'test'
+      and payment_mode = ${paymentMode}
 
       and provider_order_id = ${sessionId}
 

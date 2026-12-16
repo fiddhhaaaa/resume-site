@@ -715,7 +715,7 @@ async function mockSql(
       "where id = ?::uuid",
 
       "and provider = 'stripe'",
-      "and payment_mode = 'test'",
+      "and payment_mode = ?",
 
       "and provider_order_id = ?",
 
@@ -751,7 +751,7 @@ async function mockSql(
     }
 
     requireSql(
-      values.length === 4,
+      values.length === 5 && values[2] === "test",
 
       "Unexpected confirmation parameters."
     );
@@ -759,7 +759,7 @@ async function mockSql(
     const [
       paymentIntentId,
       orderId,
-      sessionId,
+      paymentMode, sessionId,
       amount,
     ] = values;
 
