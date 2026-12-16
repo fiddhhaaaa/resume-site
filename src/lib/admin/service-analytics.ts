@@ -267,9 +267,9 @@ export async function getServiceAnalytics():
               AND country = 'AE'
               AND currency = 'AED'
               AND provider_order_id ~
-                '^cs_test_[A-Za-z0-9]{1,256}$'
+                '^cs_test_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
               AND provider_ref ~
-                '^pi_[A-Za-z0-9]{1,256}$'
+                '^pi_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
               THEN 'sandbox'
 
             ELSE 'unclassified'
@@ -291,9 +291,9 @@ export async function getServiceAnalytics():
               AND country = 'AE'
               AND currency = 'AED'
               AND provider_order_id ~
-                '^cs_(test|live)_[A-Za-z0-9]{1,256}$'
+                '^cs_(test|live)_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
               AND provider_ref ~
-                '^pi_[A-Za-z0-9]{1,256}$'
+                '^pi_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
             )
           ) IS TRUE AS gateway_associated,
 
@@ -416,9 +416,9 @@ export async function getServiceAnalytics():
               AND o.country = 'AE'
               AND o.currency = 'AED'
               AND o.provider_order_id ~
-                '^cs_test_[A-Za-z0-9]{1,256}$'
+                '^cs_test_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
               AND o.provider_ref ~
-                '^pi_[A-Za-z0-9]{1,256}$'
+                '^pi_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
             )
           ) IS TRUE AS gateway_associated
 

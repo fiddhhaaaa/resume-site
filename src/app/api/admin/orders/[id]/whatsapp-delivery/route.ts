@@ -248,10 +248,10 @@ export async function POST(
                 and o.currency = 'AED'
 
                 and o.provider_order_id ~
-                  '^cs_test_[A-Za-z0-9]{1,256}$'
+                  '^cs_test_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
 
                 and o.provider_ref ~
-                  '^pi_[A-Za-z0-9]{1,256}$'
+                  '^pi_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
               )
             )
 

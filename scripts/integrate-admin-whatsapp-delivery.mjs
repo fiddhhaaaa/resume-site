@@ -67,8 +67,8 @@ import AdminWhatsAppDelivery from "@/components/AdminWhatsAppDelivery";`
               provider = 'stripe'
               and country = 'AE'
               and currency = 'AED'
-              and provider_order_id ~ '^cs_test_[A-Za-z0-9]{1,256}$'
-              and provider_ref ~ '^pi_[A-Za-z0-9]{1,256}$'
+              and provider_order_id ~ '^cs_test_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+              and provider_ref ~ '^pi_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
             )
           )
 

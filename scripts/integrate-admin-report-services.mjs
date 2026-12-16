@@ -114,7 +114,7 @@ replaceOnce(
             and linked_order.country = 'AE'
             and linked_order.currency = 'AED'
             and linked_order.provider_order_id
-              ~ '^cs_test_[A-Za-z0-9]{1,256}$'
+              ~ '^cs_test_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
           )
         )
       ) is true as can_reuse_prepaid`,
