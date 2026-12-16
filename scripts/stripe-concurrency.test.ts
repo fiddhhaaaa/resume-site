@@ -653,7 +653,7 @@ async function mockSql(
   ) {
     selectAttempts++;
 
-    requireSql(query.includes("and payment_mode = 'test'"), "Missing stored payment mode lookup protection.");
+    requireSql(query.includes("and payment_mode = ?"), "Missing stored payment mode lookup protection.");
 
     requireSql(
       query.includes(
@@ -678,7 +678,7 @@ async function mockSql(
     );
 
     requireSql(
-      values.length === 1 &&
+      values.length === 2 && values[1] === "test" &&
       values[0] === SESSION_ID,
 
       "Unexpected order lookup parameters."

@@ -329,7 +329,7 @@ async function findStripeOrder(
 
       and provider_order_id = ${sessionId}
 
-      and payment_mode = 'test'
+      and payment_mode = ${requirePaymentMode("stripe")}
 
     limit 2
   `;
