@@ -1,3 +1,5 @@
+import { requirePaymentMode, matchesStripeSessionMode, matchesStripeLiveMode } from "@/lib/payments/payment-mode";
+
 import "server-only";
 
 import type Stripe from "stripe";
@@ -13,10 +15,8 @@ import {
 } from "@/lib/payments/pay-after-confirmation";
 
 import {
-  assertStripeSandboxEnabled,
   getStripeConfig,
-  getStripeClient,
-  isStripeCheckoutSessionId,
+  getStripeModeClient,
   isStripePaymentIntentId,
 } from "./stripe";
 
@@ -224,7 +224,7 @@ function matchesSessionAssociation(
     session.object === "checkout.session" &&
     session.id === sessionId &&
     session.id === order.provider_order_id &&
-    session.livemode === false &&
+    matchesStripeLiveMode(session.livemode, requirePaymentMode("stripe")) &&
     session.mode === "payment" &&
     session.currency === "aed" &&
     session.amount_total === order.amount &&
@@ -255,7 +255,7 @@ function matchesPaymentIntentAssociation(
     typeof paymentIntent === "object" &&
     paymentIntent.object === "payment_intent" &&
     paymentIntent.id === paymentIntentId &&
-    paymentIntent.livemode === false &&
+    matchesStripeLiveMode(paymentIntent.livemode, requirePaymentMode("stripe")) &&
     paymentIntent.currency === "aed" &&
     paymentIntent.amount === order.amount &&
     matchesOrderMetadata(
@@ -280,7 +280,7 @@ function matchesCapturedCharge(
     typeof charge === "object" &&
     charge.object === "charge" &&
     charge.id === chargeId &&
-    charge.livemode === false &&
+    matchesStripeLiveMode(charge.livemode, requirePaymentMode("stripe")) &&
     extractStripeId(
       charge.payment_intent
     ) === paymentIntentId &&
@@ -368,7 +368,7 @@ export async function confirmStripePayment(
   // --------------------------------------------------
 
   if (
-    !isStripeCheckoutSessionId(sessionId) ||
+    !matchesStripeSessionMode(sessionId, requirePaymentMode("stripe")) ||
     !isStripePaymentIntentId(paymentIntentId)
   ) {
     return "invalid";
@@ -381,7 +381,7 @@ export async function confirmStripePayment(
   // confirmation through this implementation.
   // --------------------------------------------------
 
-  assertStripeSandboxEnabled();
+  requirePaymentMode("stripe");
 
   getStripeConfig();
 
@@ -430,7 +430,7 @@ export async function confirmStripePayment(
   // 5. Create the authenticated Stripe client.
   // --------------------------------------------------
 
-  const stripe = getStripeClient();
+  const stripe = getStripeModeClient();
 
   // --------------------------------------------------
   // 6. Retrieve the Checkout Session directly
@@ -510,7 +510,7 @@ export async function confirmStripePayment(
   // 7. Retrieve the associated Payment Intent.
   // --------------------------------------------------
 
-  assertStripeSandboxEnabled();
+  requirePaymentMode("stripe");
 
   const paymentIntent =
     await stripe.paymentIntents.retrieve(
@@ -563,7 +563,7 @@ export async function confirmStripePayment(
     return "invalid";
   }
 
-  assertStripeSandboxEnabled();
+  requirePaymentMode("stripe");
 
   const charge =
     await stripe.charges.retrieve(
@@ -589,7 +589,7 @@ export async function confirmStripePayment(
   // country, currency and payment option.
   // --------------------------------------------------
 
-  assertStripeSandboxEnabled();
+  requirePaymentMode("stripe");
 
   const confirmed =
     order.payment_option === "pay_after"
@@ -600,6 +600,7 @@ export async function confirmStripePayment(
           providerOrderId: sessionId,
           providerRef: paymentIntentId,
           amount: order.amount,
+          paymentMode: requirePaymentMode("stripe"),
         })
 
       : await markStripeOrderPaid({
@@ -607,6 +608,7 @@ export async function confirmStripePayment(
           sessionId,
           paymentIntentId,
           amount: order.amount,
+          paymentMode: requirePaymentMode("stripe"),
         });
 
   if (confirmed) {
