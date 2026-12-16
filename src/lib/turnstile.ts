@@ -16,10 +16,7 @@ export async function verifyTurnstile(
       "[Turnstile] Secret key is not configured."
     );
 
-    // Allow local development only.
-    return (
-      process.env.NODE_ENV !== "production"
-    );
+    return process.env.NODE_ENV !== "production";
   }
 
   if (
@@ -39,6 +36,10 @@ export async function verifyTurnstile(
       "https://challenges.cloudflare.com/turnstile/v0/siteverify",
       {
         method: "POST",
+        headers: {
+          "Content-Type":
+            "application/x-www-form-urlencoded",
+        },
         body: new URLSearchParams({
           secret,
           response: token,
@@ -47,22 +48,40 @@ export async function verifyTurnstile(
       }
     );
 
-    if (!res.ok) {
+    let data: TurnstileResponse;
+
+    try {
+      data =
+        (await res.json()) as TurnstileResponse;
+    } catch {
       console.warn(
-        "[Turnstile] Siteverify HTTP failure:",
+        "[Turnstile] Invalid Siteverify response:",
         res.status
       );
 
       return false;
     }
 
-    const data =
-      (await res.json()) as TurnstileResponse;
+    const errorCodes = Array.isArray(
+      data?.["error-codes"]
+    )
+      ? data["error-codes"].filter(
+          (code) =>
+            typeof code === "string" &&
+            /^[a-z0-9-]{1,80}$/.test(code)
+        )
+      : [];
 
-    if (data.success !== true) {
+    if (!res.ok || data?.success !== true) {
       console.warn(
         "[Turnstile] Verification rejected:",
-        data["error-codes"] ?? ["unknown"]
+        {
+          httpStatus: res.status,
+          errorCodes:
+            errorCodes.length > 0
+              ? errorCodes
+              : ["unknown"],
+        }
       );
 
       return false;
