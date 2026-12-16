@@ -214,7 +214,7 @@ export async function POST(
             )
 
             and o.phone_number ~
-              '^[+][1-9][0-9]{1,14}$'
+              '^[+][1-9][0-9]{7,14}$'
 
             and (
               o.email is null
@@ -269,6 +269,27 @@ export async function POST(
                   from public.service_requests sr
 
                   where sr.order_id = o.id
+
+                    and sr.lead_id is not null
+
+                    and sr.lead_id = o.lead_id
+
+                    and sr.phone_number = o.phone_number
+                    and o.name = trim(sr.name)
+                    and sr.email is not distinct from o.email
+                    and sr.contacted_at is not null
+                    and sr.whatsapp_confirmed_at is not null
+                    and lower(coalesce(sr.email, ''))
+                      not like '%@deleted.invalid'
+                    and sr.source = o.source
+                    and sr.report_id is not distinct from o.report_id
+                    and sr.report_request_id is not distinct from o.report_request_id
+
+                    and (
+                      select count(*)
+                      from public.service_requests linked_sr
+                      where linked_sr.order_id = o.id
+                    ) = 1
 
                     and sr.payment_option =
                       'pay_after'

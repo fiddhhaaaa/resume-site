@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -59,6 +60,8 @@ type RequestRow = {
   created_at: Date | string;
   updated_at: Date | string;
   order_status: string | null;
+  provider_ref: string | null;
+  provider_order_id: string | null;
   paid_at: Date | string | null;
   whatsapp_delivered_at: Date | string | null;
 };
@@ -133,6 +136,8 @@ async function getRequest(id: string) {
       sr.created_at,
       sr.updated_at,
       o.status AS order_status,
+      o.provider_ref,
+      o.provider_order_id,
       o.paid_at,
       o.whatsapp_delivered_at,
 
@@ -276,12 +281,12 @@ async function RequestDetails({
 
     return (
       <main className="mx-auto max-w-5xl px-4 py-8">
-        <a
+        <Link
           href="/admin/service-requests"
           className="text-sm font-semibold text-primary"
         >
           ← Service requests
-        </a>
+        </Link>
 
         <div
           role="alert"
@@ -319,6 +324,60 @@ async function RequestDetails({
   const paymentConfirmed =
     request.paid_at !== null;
 
+  const hasPaymentReference =
+    request.provider_ref !== null;
+
+  const validPaidOrderStatus =
+    ["paid", "in_progress", "delivered"].includes(
+      request.order_status ?? ""
+    );
+
+  const validProviderReferences =
+    (
+      request.country === "IN" &&
+      request.currency === "INR" &&
+      /^order_[A-Za-z0-9]+$/.test(
+        request.provider_order_id ?? ""
+      ) &&
+      /^pay_[A-Za-z0-9]+$/.test(
+        request.provider_ref ?? ""
+      )
+    ) ||
+    (
+      request.country === "AE" &&
+      request.currency === "AED" &&
+      /^cs_test_[A-Za-z0-9]+$/.test(
+        request.provider_order_id ?? ""
+      ) &&
+      /^pi_[A-Za-z0-9]+$/.test(
+        request.provider_ref ?? ""
+      )
+    );
+
+  const paymentReviewRequired =
+    (
+      paymentConfirmed &&
+      (
+        !request.order_id ||
+        !validPaidOrderStatus ||
+        !validProviderReferences ||
+        request.status !== "converted" ||
+        request.checkout_creation_status !== "created"
+      )
+    ) ||
+    (
+      !paymentConfirmed &&
+      (
+        hasPaymentReference ||
+        validPaidOrderStatus ||
+        request.status === "converted"
+      )
+    ) ||
+    (
+      Boolean(request.order_id) &&
+      request.order_status === null
+    );
+
   const checkoutAvailable =
     (request.country === "IN" ||
       request.country === "AE") &&
@@ -335,12 +394,12 @@ async function RequestDetails({
 
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-4 py-6 sm:px-6 lg:py-8">
-      <a
+      <Link
         href="/admin/service-requests"
         className="text-sm font-semibold text-primary hover:underline"
       >
         ← Service requests
-      </a>
+      </Link>
 
       <header className="mt-5 flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -358,8 +417,7 @@ async function RequestDetails({
         </div>
 
         <div className="rounded-full bg-purple-50 px-4 py-2 text-sm font-semibold text-primary">
-          {request.status === "converted" &&
-          !paymentConfirmed
+          {paymentReviewRequired
             ? "Payment requires review"
             : STATUS_LABELS[request.status] ||
               "Unknown status"}
@@ -551,6 +609,8 @@ async function RequestDetails({
           String(request.updated_at),
           request.order_status,
           String(request.paid_at),
+          String(request.provider_ref),
+          String(paymentReviewRequired),
         ].join(":")}
         publicReference={request.public_reference}
         status={request.status}
@@ -568,6 +628,7 @@ async function RequestDetails({
         hasOrder={Boolean(request.order_id)}
         orderStatus={request.order_status}
         paymentConfirmed={paymentConfirmed}
+        paymentReviewRequired={paymentReviewRequired}
         checkoutAvailable={
           checkoutAvailable &&
           request.association_valid

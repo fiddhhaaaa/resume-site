@@ -372,6 +372,66 @@ async function updateStatus(
       );
     }
 
+    // Recheck the linked customer before advancing work.
+    // Customer eligibility may have changed since linking.
+    // Cancellation remains available before checkout.
+
+    if (action !== "cancel_request") {
+      if (!request.lead_id) {
+        throw new CustomerManagementError(
+          "A confirmed customer is required.",
+          409,
+          "CUSTOMER_NOT_ELIGIBLE"
+        );
+      }
+
+      const eligibleCustomers = await tx<
+        { id: string }[]
+      >`
+        SELECT l.id
+        FROM public.leads l
+
+        INNER JOIN public.service_requests sr
+          ON sr.lead_id = l.id
+
+        WHERE sr.id = ${id}::uuid
+
+          AND l.id = ${request.lead_id}::uuid
+
+          AND l.lead_status IS NOT NULL
+
+          AND l.lead_status <> 'do_not_contact'
+
+          AND lower(coalesce(l.email, ''))
+            NOT LIKE '%@deleted.invalid'
+
+          AND sr.name = trim(l.name)
+
+          AND sr.phone_number = l.phone_number
+
+          AND sr.email IS NOT DISTINCT FROM
+            lower(trim(l.email))
+
+          AND l.whatsapp_confirmed_at IS NOT NULL
+
+          AND sr.contacted_at IS NOT NULL
+
+          AND sr.whatsapp_confirmed_at IS NOT NULL
+
+          AND sr.terms_accepted_at IS NOT NULL
+
+        FOR UPDATE OF l
+      `;
+
+      if (eligibleCustomers.length !== 1) {
+        throw new CustomerManagementError(
+          "The linked customer is no longer eligible. Review the customer details before continuing.",
+          409,
+          "CUSTOMER_NOT_ELIGIBLE"
+        );
+      }
+    }
+
     let nextStatus: string;
 
     switch (action) {

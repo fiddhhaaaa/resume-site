@@ -308,7 +308,7 @@ export default function AdminServiceRequestActions(
               />
 
               <span className="text-sm text-zinc-700">
-                I confirm that I received this customer's
+                I confirm that I received this customer&apos;s
                 WhatsApp message and verified their details.
               </span>
             </label>
@@ -380,7 +380,9 @@ export default function AdminServiceRequestActions(
           {props.status === "resume_ready" && (
             <p className="rounded-lg bg-indigo-50 p-4 text-sm text-indigo-700">
               Resume preparation is complete.
-              Payment link controls will be available in the next stage.
+              Review the payment link section below.
+              Final resume delivery must wait until payment
+              is confirmed.
             </p>
           )}
 

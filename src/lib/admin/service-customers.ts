@@ -40,6 +40,7 @@ type CustomerRow = {
   name: string | null;
   phone_number: string | null;
   email: string | null;
+  lead_status: string | null;
 };
 
 function fail(
@@ -262,7 +263,7 @@ export async function saveServiceCustomer(
 
     if (request.lead_id) {
       const linked = await tx<CustomerRow[]>`
-        SELECT id, name, phone_number, email
+        SELECT id, name, phone_number, email, lead_status
         FROM public.leads
         WHERE id = ${request.lead_id}::uuid
         FOR UPDATE
@@ -278,7 +279,7 @@ export async function saveServiceCustomer(
       }
     } else {
       const matches = await tx<CustomerRow[]>`
-        SELECT id, name, phone_number, email
+        SELECT id, name, phone_number, email, lead_status
         FROM public.leads
         WHERE phone_number = ${phone}
         FOR UPDATE
@@ -289,6 +290,20 @@ export async function saveServiceCustomer(
       }
 
       customer = matches[0];
+
+      if (
+        customer &&
+        (
+          customer.lead_status === null ||
+          customer.lead_status === "do_not_contact"
+        )
+      ) {
+        fail(
+          "The linked customer is not eligible.",
+          409,
+          "CUSTOMER_NOT_ELIGIBLE"
+        );
+      }
 
       if (
         customer &&
@@ -303,6 +318,17 @@ export async function saveServiceCustomer(
     }
 
     if (customer) {
+      if (
+        customer.lead_status === null ||
+        customer.lead_status === "do_not_contact"
+      ) {
+        fail(
+          "The linked customer is not eligible.",
+          409,
+          "CUSTOMER_NOT_ELIGIBLE"
+        );
+      }
+
       if (
         customer.email?.toLowerCase().endsWith("@deleted.invalid")
       ) {
@@ -336,6 +362,7 @@ export async function saveServiceCustomer(
         UPDATE public.leads
         SET
           name = COALESCE(name, ${name}),
+          email = COALESCE(email, ${email}),
           billing_country = COALESCE(
             billing_country,
             ${request.country}
@@ -352,7 +379,8 @@ export async function saveServiceCustomer(
           last_contacted_at = now(),
           updated_at = now()
         WHERE id = ${customer.id}::uuid
-        RETURNING id, name, phone_number, email
+          AND lead_status <> 'do_not_contact'
+        RETURNING id, name, phone_number, email, lead_status
       `;
 
       if (updated.length !== 1) {
@@ -365,6 +393,7 @@ export async function saveServiceCustomer(
         INSERT INTO public.leads (
           name,
           phone_number,
+          email,
           billing_country,
           source,
           lead_status,
@@ -378,6 +407,7 @@ export async function saveServiceCustomer(
         VALUES (
           ${name},
           ${phone},
+          ${email},
           ${request.country},
           ${request.source},
           'contacted',
@@ -391,7 +421,7 @@ export async function saveServiceCustomer(
         ON CONFLICT (phone_number)
           WHERE phone_number IS NOT NULL
         DO NOTHING
-        RETURNING id, name, phone_number, email
+        RETURNING id, name, phone_number, email, lead_status
       `;
 
       if (created.length !== 1) {
@@ -410,7 +440,7 @@ export async function saveServiceCustomer(
         lead_id = ${customer.id}::uuid,
         name = ${customer.name ?? name},
         phone_number = ${phone},
-        email = ${email},
+        email = ${customer.email?.trim().toLowerCase() ?? null},
         notes = ${notes},
         status = CASE
           WHEN status = 'requested'

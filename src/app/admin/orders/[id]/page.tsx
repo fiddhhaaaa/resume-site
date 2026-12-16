@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -59,6 +60,96 @@ type OrderRow = {
   is_deleted: boolean;
   whatsapp_delivery_eligible: boolean;
 };
+
+type PaymentRecordState =
+  | "awaiting_payment"
+  | "recorded"
+  | "review_required";
+
+function getPaymentRecordState(
+  order: OrderRow
+): PaymentRecordState {
+  const hasTimestamp =
+    order.paid_at !== null;
+
+  const hasReference =
+    order.provider_ref !== null;
+
+  if (
+    order.status === "pending" &&
+    !hasTimestamp &&
+    !hasReference
+  ) {
+    return "awaiting_payment";
+  }
+
+  if (order.payment_option !== "pay_after") {
+    return hasTimestamp
+      ? "recorded"
+      : "review_required";
+  }
+
+  const validTimestamp =
+    hasTimestamp &&
+    Number.isFinite(
+      new Date(order.paid_at!).getTime()
+    );
+
+  const validStatus =
+    ["paid", "in_progress", "delivered"].includes(
+      order.status
+    );
+
+  const validRazorpay =
+    order.country === "IN" &&
+    order.currency === "INR" &&
+    order.provider === "razorpay" &&
+    /^order_[A-Za-z0-9]+$/.test(
+      order.provider_order_id ?? ""
+    ) &&
+    /^pay_[A-Za-z0-9]+$/.test(
+      order.provider_ref ?? ""
+    );
+
+  const validStripe =
+    order.country === "AE" &&
+    order.currency === "AED" &&
+    order.provider === "stripe" &&
+    /^cs_test_[A-Za-z0-9]+$/.test(
+      order.provider_order_id ?? ""
+    ) &&
+    /^pi_[A-Za-z0-9]+$/.test(
+      order.provider_ref ?? ""
+    );
+
+  if (
+    !validTimestamp ||
+    !validStatus ||
+    !Number.isSafeInteger(order.amount) ||
+    order.amount <= 0 ||
+    !order.terms_accepted_at ||
+    (!validRazorpay && !validStripe)
+  ) {
+    return "review_required";
+  }
+
+  return "recorded";
+}
+
+function paymentRecordLabel(
+  state: PaymentRecordState
+): string {
+  switch (state) {
+    case "recorded":
+      return "Payment recorded";
+
+    case "awaiting_payment":
+      return "Awaiting payment";
+
+    default:
+      return "Review required";
+  }
+}
 
 function statusLabel(status: string): string {
   const labels: Record<string, string> = {
@@ -247,11 +338,9 @@ function PaymentInformation({
 
         <Detail
           label="Payment status"
-          value={
-            order.paid_at
-              ? "Payment recorded"
-              : "Not confirmed"
-          }
+          value={paymentRecordLabel(
+            getPaymentRecordState(order)
+          )}
         />
 
         <Detail
@@ -450,7 +539,9 @@ function WhatsAppInformation({
         />
       </dl>
 
-      {whatsappUrl && order.paid_at && (
+      {whatsappUrl &&
+        order.paid_at &&
+        order.payment_option !== "pay_after" && (
         <a
           href={whatsappUrl}
           target="_blank"
@@ -465,6 +556,8 @@ function WhatsAppInformation({
         Opening WhatsApp does not confirm that a message
         was sent or received. Verify the recipient before
         sharing customer documents.
+        {order.payment_option === "pay_after" &&
+          " Use the dedicated final delivery section below for pay-after resume delivery."}
       </p>
     </section>
   );
@@ -811,6 +904,24 @@ async function OrderDetails({
                 from public.service_requests sr
 
                 where sr.order_id = o.id
+                  and sr.lead_id is not null
+                  and sr.lead_id = o.lead_id
+                  and sr.phone_number = o.phone_number
+                  and o.name = trim(sr.name)
+                  and sr.email is not distinct from o.email
+                  and sr.contacted_at is not null
+                  and sr.whatsapp_confirmed_at is not null
+                  and lower(coalesce(sr.email, ''))
+                    not like '%@deleted.invalid'
+                  and sr.source = o.source
+                  and sr.report_id is not distinct from o.report_id
+                  and sr.report_request_id is not distinct from o.report_request_id
+
+                  and (
+                    select count(*)
+                    from public.service_requests linked_sr
+                    where linked_sr.order_id = o.id
+                  ) = 1
                   and sr.payment_option = 'pay_after'
                   and sr.status = 'converted'
                   and sr.checkout_creation_status = 'created'
@@ -927,8 +1038,22 @@ async function OrderDetails({
     notFound();
   }
 
+  const paymentState =
+    getPaymentRecordState(order);
+
   const paymentConfirmed =
-    order.paid_at !== null;
+    order.payment_option === "pay_after"
+      ? paymentState === "recorded"
+      : order.paid_at !== null;
+
+  const paymentReviewRequired =
+    paymentState === "review_required" ||
+    (
+      order.payment_option === "pay_after" &&
+      paymentConfirmed &&
+      order.status !== "delivered" &&
+      !order.whatsapp_delivery_eligible
+    );
 
   const submissionConfirmed =
     order.submitted_at !== null &&
@@ -947,12 +1072,12 @@ async function OrderDetails({
 
   return (
     <main className="mx-auto min-h-screen max-w-7xl px-4 py-10 sm:px-6">
-      <a
+      <Link
         href="/admin/orders"
         className="text-sm font-medium text-primary"
       >
         &larr; Back to order management
-      </a>
+      </Link>
 
       <header className="mt-6 flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -1019,14 +1144,16 @@ async function OrderDetails({
               <p
                 className={
                   "mt-2 text-xl font-bold " +
-                  (paymentConfirmed
-                    ? "text-green-700"
-                    : "text-amber-700")
+                  (paymentReviewRequired
+                    ? "text-amber-700"
+                    : paymentConfirmed
+                      ? "text-green-700"
+                      : "text-amber-700")
                 }
               >
-                {paymentConfirmed
-                  ? "Recorded"
-                  : "Not confirmed"}
+                {paymentReviewRequired
+                  ? "Review required"
+                  : paymentRecordLabel(paymentState)}
               </p>
 
               <p className="mt-2 text-xs text-zinc-500">
@@ -1052,6 +1179,18 @@ async function OrderDetails({
               </p>
             </article>
           </section>
+
+          {paymentReviewRequired && (
+            <p
+              role="alert"
+              className="mt-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"
+            >
+              The payment or service record requires
+              administrative review. Do not request another
+              payment or deliver the completed resume until
+              the relevant records have been verified.
+            </p>
+          )}
 
           <div className="mt-6 grid gap-6 lg:grid-cols-2">
             <CustomerInformation order={order} />

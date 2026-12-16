@@ -15,6 +15,7 @@ type Props = {
   hasOrder: boolean;
   orderStatus: string | null;
   paymentConfirmed: boolean;
+  paymentReviewRequired: boolean;
   checkoutAvailable: boolean;
 };
 
@@ -64,6 +65,7 @@ export default function AdminServicePaymentActions(
     props.orderStatus === "pending";
 
   const needsReview =
+    props.paymentReviewRequired ||
     props.checkoutStatus === "creating" ||
     props.checkoutStatus === "review_required";
 
@@ -216,8 +218,14 @@ export default function AdminServicePaymentActions(
     }
   }
 
+  const canSharePaymentLink =
+    Boolean(paymentUrl) &&
+    eligible &&
+    !props.paymentConfirmed &&
+    !props.paymentReviewRequired;
+
   const whatsappUrl =
-    paymentUrl && validPhone
+    canSharePaymentLink && validPhone
       ? `https://wa.me/${props.phoneNumber!.slice(1)}?text=${encodeURIComponent(
           paymentMessage()
         )}`
@@ -243,7 +251,16 @@ export default function AdminServicePaymentActions(
         </p>
       </div>
 
-      {props.paymentConfirmed ? (
+      {props.paymentReviewRequired ? (
+        <p
+          role="alert"
+          className="mt-4 rounded-lg bg-amber-50 p-4 text-sm text-amber-800"
+        >
+          The existing payment or service record requires
+          administrative review. Do not request another
+          payment or share another payment link.
+        </p>
+      ) : props.paymentConfirmed ? (
         <p className="mt-4 rounded-lg bg-green-50 p-4 text-sm text-green-800">
           Payment has been recorded.
           Do not request another payment.
@@ -304,7 +321,7 @@ export default function AdminServicePaymentActions(
         </div>
       )}
 
-      {paymentUrl && (
+      {canSharePaymentLink && (
         <div className="mt-5 space-y-4 rounded-xl border border-zinc-200 p-4">
           <label className="block text-sm font-semibold text-zinc-700">
             Private customer payment link
