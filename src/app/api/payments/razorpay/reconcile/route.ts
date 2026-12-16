@@ -1,12 +1,12 @@
+import { getPaymentMode, requirePaymentMode } from "@/lib/payments/payment-mode";
 import { NextResponse } from "next/server";
 
 import { db } from "@/lib/db";
 import { allow } from "@/lib/rate-limit";
 
 import {
-  isRazorpaySandboxEnabled,
-  getRazorpayConfig,
-  razorpayRequest,
+  getRazorpayModeConfig,
+  razorpayModeRequest,
 } from "@/lib/payments/razorpay";
 
 import {
@@ -44,6 +44,7 @@ type LocalOrder = {
   token: string;
   status: string;
   provider: string;
+  payment_mode: string | null;
   provider_order_id: string | null;
   provider_ref: string | null;
   country: string;
@@ -95,6 +96,7 @@ function isEligibleProvider(
 ): boolean {
   return (
     order.provider === "razorpay" &&
+    order.payment_mode === requirePaymentMode("razorpay") &&
     order.country === "IN" &&
     order.currency === "INR"
   );
@@ -148,6 +150,7 @@ function matchesOriginalOrder(
     isEligibleProvider(current) &&
     isValidOrderAmount(current) &&
     current.provider === original.provider &&
+    current.payment_mode === original.payment_mode &&
     current.country === original.country &&
     current.currency === original.currency &&
     current.amount === original.amount &&
@@ -171,6 +174,7 @@ async function findOrder(
       token,
       status,
       provider,
+      payment_mode,
       provider_order_id,
       provider_ref,
       country,
@@ -181,6 +185,8 @@ async function findOrder(
     from public.orders
 
     where token = ${token}
+      and provider = 'razorpay'
+      and payment_mode = ${requirePaymentMode("razorpay")}
 
       and (
         email is null
@@ -205,7 +211,7 @@ export async function POST(req: Request) {
     // 1. Preserve sandbox-only restrictions.
     // --------------------------------------------------
 
-    if (!isRazorpaySandboxEnabled()) {
+    if (!(getPaymentMode("razorpay") !== null)) {
       return reply(
         {
           error:
@@ -215,7 +221,7 @@ export async function POST(req: Request) {
       );
     }
 
-    getRazorpayConfig();
+    getRazorpayModeConfig();
 
     // --------------------------------------------------
     // 2. Validate the request origin.
@@ -445,7 +451,7 @@ export async function POST(req: Request) {
     // --------------------------------------------------
 
     const payments =
-      await razorpayRequest<RazorpayPaymentsResponse>(
+      await razorpayModeRequest<RazorpayPaymentsResponse>(
         `/orders/${orderId}/payments`,
         "GET"
       );

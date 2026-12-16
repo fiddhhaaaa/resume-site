@@ -1,9 +1,9 @@
+import { getPaymentMode, requirePaymentMode } from "@/lib/payments/payment-mode";
 import { NextResponse } from "next/server";
 import { allow } from "@/lib/rate-limit";
 
 import {
-  isRazorpaySandboxEnabled,
-  getRazorpayConfig,
+  getRazorpayModeConfig,
 } from "@/lib/payments/razorpay";
 
 import {
@@ -59,7 +59,7 @@ export async function POST(req: Request) {
     // customer launch flags.
     // --------------------------------------------------
 
-    if (!isRazorpaySandboxEnabled()) {
+    if (!(getPaymentMode("razorpay") !== null)) {
       return reply(
         {
           error:
@@ -72,7 +72,7 @@ export async function POST(req: Request) {
     // Validate sandbox credentials before
     // performing payment operations.
 
-    getRazorpayConfig();
+    getRazorpayModeConfig();
 
     // --------------------------------------------------
     // 2. Validate the browser request origin.

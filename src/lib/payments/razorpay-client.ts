@@ -173,7 +173,7 @@ export function openRazorpayCheckout(
 
   if (
     typeof data.keyId !== "string" ||
-    !data.keyId.startsWith("rzp_test_")
+    !/^rzp_(test|live)_[A-Za-z0-9]+$/.test(data.keyId)
   ) {
     throw new Error(
       "Only Razorpay test payments are currently supported."
