@@ -61,6 +61,7 @@ type RequestRow = {
   updated_at: Date | string;
   order_status: string | null;
   provider_ref: string | null;
+  payment_mode: string | null;
   provider_order_id: string | null;
   paid_at: Date | string | null;
   whatsapp_delivered_at: Date | string | null;
@@ -137,6 +138,7 @@ async function getRequest(id: string) {
       sr.updated_at,
       o.status AS order_status,
       o.provider_ref,
+      o.payment_mode,
       o.provider_order_id,
       o.paid_at,
       o.whatsapp_delivered_at,
@@ -336,8 +338,14 @@ async function RequestDetails({
     (
       request.country === "IN" &&
       request.currency === "INR" &&
-      /^order_[A-Za-z0-9]+$/.test(
-        request.provider_order_id ?? ""
+      (
+        (
+          request.payment_mode === "test" ||
+          request.payment_mode === "live"
+        ) &&
+        /^order_[A-Za-z0-9]{1,64}$/.test(
+          request.provider_order_id ?? ""
+        )
       ) &&
       /^pay_[A-Za-z0-9]+$/.test(
         request.provider_ref ?? ""
@@ -346,8 +354,19 @@ async function RequestDetails({
     (
       request.country === "AE" &&
       request.currency === "AED" &&
-      /^cs_test_[A-Za-z0-9]+$/.test(
-        request.provider_order_id ?? ""
+      (
+        (
+          request.payment_mode === "test" &&
+          /^cs_test_[A-Za-z0-9]{1,256}$/.test(
+            request.provider_order_id ?? ""
+          )
+        ) ||
+        (
+          request.payment_mode === "live" &&
+          /^cs_live_[A-Za-z0-9]{1,256}$/.test(
+            request.provider_order_id ?? ""
+          )
+        )
       ) &&
       /^pi_[A-Za-z0-9]+$/.test(
         request.provider_ref ?? ""

@@ -536,16 +536,29 @@ async function getReport(
             linked_order.provider = 'razorpay'
             and linked_order.country = 'IN'
             and linked_order.currency = 'INR'
-            and linked_order.provider_order_id
-              ~ '^order_[A-Za-z0-9]{1,64}$'
+            and (
+        linked_order.payment_mode in ('test', 'live')
+        and linked_order.provider_order_id ~
+          '^order_[A-Za-z0-9]{1,64}$'
+      )
           )
           or
           (
             linked_order.provider = 'stripe'
             and linked_order.country = 'AE'
             and linked_order.currency = 'AED'
-            and linked_order.provider_order_id
-              ~ '^cs_test_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+            and (
+        (
+          linked_order.payment_mode = 'test'
+          and linked_order.provider_order_id ~
+            '^cs_test_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+        )
+        or (
+          linked_order.payment_mode = 'live'
+          and linked_order.provider_order_id ~
+            '^cs_live_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+        )
+      )
           )
         )
       ) is true as can_reuse_prepaid

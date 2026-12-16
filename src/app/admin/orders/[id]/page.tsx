@@ -38,6 +38,7 @@ type OrderRow = {
   currency: string;
   amount: number;
   provider: string;
+  payment_mode: string | null;
   provider_order_id: string | null;
   provider_ref: string | null;
   status: string;
@@ -104,9 +105,15 @@ function getPaymentRecordState(
     order.country === "IN" &&
     order.currency === "INR" &&
     order.provider === "razorpay" &&
-    /^order_[A-Za-z0-9]+$/.test(
-      order.provider_order_id ?? ""
-    ) &&
+    (
+        (
+          order.payment_mode === "test" ||
+          order.payment_mode === "live"
+        ) &&
+        /^order_[A-Za-z0-9]{1,64}$/.test(
+          order.provider_order_id ?? ""
+        )
+      ) &&
     /^pay_[A-Za-z0-9]+$/.test(
       order.provider_ref ?? ""
     );
@@ -115,9 +122,20 @@ function getPaymentRecordState(
     order.country === "AE" &&
     order.currency === "AED" &&
     order.provider === "stripe" &&
-    /^cs_test_[A-Za-z0-9]+$/.test(
-      order.provider_order_id ?? ""
-    ) &&
+    (
+        (
+          order.payment_mode === "test" &&
+          /^cs_test_[A-Za-z0-9]{1,256}$/.test(
+            order.provider_order_id ?? ""
+          )
+        ) ||
+        (
+          order.payment_mode === "live" &&
+          /^cs_live_[A-Za-z0-9]{1,256}$/.test(
+            order.provider_order_id ?? ""
+          )
+        )
+      ) &&
     /^pi_[A-Za-z0-9]+$/.test(
       order.provider_ref ?? ""
     );
@@ -835,6 +853,7 @@ async function OrderDetails({
         currency,
         amount,
         provider,
+        payment_mode,
         provider_order_id,
         provider_ref,
         status,
@@ -881,7 +900,11 @@ async function OrderDetails({
               provider = 'razorpay'
               and country = 'IN'
               and currency = 'INR'
-              and provider_order_id ~ '^order_[A-Za-z0-9]{1,64}$'
+              and (
+        payment_mode in ('test', 'live')
+        and provider_order_id ~
+          '^order_[A-Za-z0-9]{1,64}$'
+      )
               and provider_ref ~ '^pay_[A-Za-z0-9]{1,64}$'
             )
             or
@@ -889,7 +912,18 @@ async function OrderDetails({
               provider = 'stripe'
               and country = 'AE'
               and currency = 'AED'
-              and provider_order_id ~ '^cs_test_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+              and (
+        (
+          payment_mode = 'test'
+          and provider_order_id ~
+            '^cs_test_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+        )
+        or (
+          payment_mode = 'live'
+          and provider_order_id ~
+            '^cs_live_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+        )
+      )
               and provider_ref ~ '^pi_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
             )
           )
@@ -974,6 +1008,7 @@ async function OrderDetails({
       currency,
       amount,
       provider,
+      payment_mode,
       provider_order_id,
       provider_ref,
       status,

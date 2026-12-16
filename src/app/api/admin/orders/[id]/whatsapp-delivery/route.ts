@@ -231,8 +231,11 @@ export async function POST(
 
                 and o.currency = 'INR'
 
-                and o.provider_order_id ~
-                  '^order_[A-Za-z0-9]{1,64}$'
+                and (
+        o.payment_mode in ('test', 'live')
+        and o.provider_order_id ~
+          '^order_[A-Za-z0-9]{1,64}$'
+      )
 
                 and o.provider_ref ~
                   '^pay_[A-Za-z0-9]{1,64}$'
@@ -247,8 +250,18 @@ export async function POST(
 
                 and o.currency = 'AED'
 
-                and o.provider_order_id ~
-                  '^cs_test_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+                and (
+        (
+          o.payment_mode = 'test'
+          and o.provider_order_id ~
+            '^cs_test_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+        )
+        or (
+          o.payment_mode = 'live'
+          and o.provider_order_id ~
+            '^cs_live_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
+        )
+      )
 
                 and o.provider_ref ~
                   '^pi_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
