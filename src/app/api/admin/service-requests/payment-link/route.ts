@@ -1245,12 +1245,12 @@ async function completeCheckout(
                 (
                   o.payment_mode = 'test'
                   and o.provider_order_id ~
-                    '^cs_test_[A-Za-z0-9]{1,256}$'
+                    '^cs_test_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
                 )
                 or (
                   o.payment_mode = 'live'
                   and o.provider_order_id ~
-                    '^cs_live_[A-Za-z0-9]{1,256}$'
+                    '^cs_live_[A-Za-z0-9][A-Za-z0-9]{0,255}$'
                 )
               )
             )
