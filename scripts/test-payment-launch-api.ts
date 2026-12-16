@@ -25,6 +25,8 @@ const ENV_KEYS = [
   "DATABASE_URL",
   "PAYMENT_PROVIDER",
   "RAZORPAY_SANDBOX_ENABLED",
+  "RAZORPAY_LIVE_ENABLED",
+  "STRIPE_LIVE_ENABLED",
   "RAZORPAY_KEY_ID",
   "RAZORPAY_KEY_SECRET",
   "STRIPE_SANDBOX_ENABLED",
@@ -70,6 +72,7 @@ function makeOrder() {
     currency: "INR",
     amount: 60000,
     provider: "razorpay",
+    payment_mode: "test" as string | null,
     provider_order_id: REMOTE_ORDER_ID,
     provider_ref: null as string | null,
     payment_option: "prepaid",
@@ -335,6 +338,20 @@ async function mockSql(
       return [];
     }
 
+
+    if (query.includes("payment_mode = ?")) {
+      const index =
+        query.slice(
+          0,
+          query.indexOf("payment_mode = ?")
+        ).split("?").length - 1;
+
+      assert.equal(values[index], "test");
+
+      if (!order || order.payment_mode !== values[index]) {
+        return [];
+      }
+    }
     return [{ ...order }];
   }
 
@@ -354,6 +371,20 @@ async function mockSql(
       return [];
     }
 
+
+    if (query.includes("payment_mode = ?")) {
+      const index =
+        query.slice(
+          0,
+          query.indexOf("payment_mode = ?")
+        ).split("?").length - 1;
+
+      assert.equal(values[index], "test");
+
+      if (!order || order.payment_mode !== values[index]) {
+        return [];
+      }
+    }
     return [{ ...order }];
   }
 
@@ -370,9 +401,38 @@ async function mockSql(
       query.includes("payment_option = 'prepaid'")
     );
 
-    assert.ok(
-      query.includes("provider in ('razorpay', 'dev')")
-    );
+
+    assert.ok(query.includes("provider = 'razorpay'"));
+    assert.ok(query.includes("payment_mode = ?"));
+    assert.ok(query.includes("provider_order_id = ?"));
+    assert.ok(query.includes("amount = ?"));
+    assert.ok(query.includes("country = 'in'"));
+    assert.ok(query.includes("currency = 'inr'"));
+
+    function boundValue(predicate: string): unknown {
+      const position = query.indexOf(predicate);
+
+      assert.ok(position >= 0);
+
+      const index =
+        query.slice(0, position).split("?").length - 1;
+
+      return values[index];
+    }
+
+    assert.equal(boundValue("payment_mode = ?"), "test");
+
+    if (
+      !order ||
+      order.provider !== "razorpay" ||
+      order.payment_mode !== boundValue("payment_mode = ?") ||
+      order.provider_order_id !== boundValue("provider_order_id = ?") ||
+      order.amount !== boundValue("amount = ?") ||
+      order.country !== "IN" ||
+      order.currency !== "INR"
+    ) {
+      return [];
+    }
 
     assert.ok(
       query.includes("provider_ref is null")
@@ -1550,6 +1610,34 @@ async function main(): Promise<void> {
       expectNoOrderAccess();
     }
   );
+
+  await test(
+    "LA11 - Live order cannot be retried in sandbox",
+    async () => {
+      enableIndiaPrepaid();
+      order!.payment_mode = "live";
+
+      const response = await retry(retryRequest());
+
+      assert.equal(response.status, 404);
+      expectNoNetwork();
+      expectNoPaymentUpdate();
+    }
+  );
+
+  await test(
+    "LA12 - Unknown mode cannot be reconciled",
+    async () => {
+      order!.payment_mode = null;
+
+      const response = await reconcile(reconcileRequest());
+
+      assert.equal(response.status, 404);
+      expectNoNetwork();
+      expectNoPaymentUpdate();
+    }
+  );
+
 }
 
 // --------------------------------------------------
@@ -1607,7 +1695,7 @@ async function run(): Promise<void> {
     "No real payment requests were permitted."
   );
 
-  if (failed > 0 || total !== 29) {
+  if (failed > 0 || total !== 31) {
     process.exitCode = 1;
   }
 }
