@@ -409,7 +409,9 @@ export async function saveServiceCustomer(
           ${phone},
           ${email},
           ${request.country},
-          ${request.source},
+          ${request.source === "direct"
+            ? "direct_pay_after"
+            : request.source},
           'contacted',
           false,
           false,

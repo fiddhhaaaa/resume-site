@@ -224,6 +224,10 @@ function customerDatabase(
           "name, phone_number, email,"
         );
 
+        // Direct pay-after requests must use a valid
+        // customer source accepted by public.leads.
+        expect(values[4]).toBe("direct_pay_after");
+
         return [{
           ...customer,
           email: values[2],
