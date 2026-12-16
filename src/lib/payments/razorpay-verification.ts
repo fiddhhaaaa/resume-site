@@ -265,6 +265,8 @@ export async function confirmRazorpayPayment(
 
       and provider_order_id = ${orderId}
 
+      and payment_mode = 'test'
+
     limit 1
   `;
 
@@ -407,6 +409,8 @@ export async function confirmRazorpayPayment(
       and provider = 'razorpay'
 
       and provider_order_id = ${orderId}
+
+      and payment_mode = 'test'
 
       and country = 'IN'
 

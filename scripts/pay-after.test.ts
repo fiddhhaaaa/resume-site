@@ -282,7 +282,7 @@ function confirmation(
       );
 
     if (q.startsWith("update public.orders")) {
-      expect(q).toContain("and payment_mode = 'test'");
+      expect(q).toContain("and payment_mode = ?");
       return Array.from(
         { length: orders },
         () => ({ id: ID })
@@ -290,7 +290,7 @@ function confirmation(
     }
 
     if (q.startsWith("update public.service_requests")) {
-      expect(q).toContain("and o.payment_mode = 'test'");
+      expect(q).toContain("and o.payment_mode = ?");
       return Array.from(
         { length: converted },
         () => ({ id: RID })
@@ -718,6 +718,7 @@ describe("6G.3 - Payment confirmation", () => {
       "pi_Test123",
       ID,
       "stripe",
+      "test",
       "cs_test_Test123",
       "AE",
       "AED",

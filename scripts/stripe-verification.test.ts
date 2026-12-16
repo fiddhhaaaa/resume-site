@@ -490,6 +490,8 @@ async function mockSql(
   ) {
     operations.push("select");
 
+    requireSql(query.includes("and payment_mode = 'test'"), "Missing stored payment mode lookup protection.");
+
     requireSql(
       query.includes(
         "where provider = 'stripe'"

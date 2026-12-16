@@ -3,6 +3,8 @@ import "server-only";
 
 import { db } from "@/lib/db";
 
+import { resolveOrderPaymentMode, type PaymentMode } from "@/lib/payments/payment-mode";
+
 import {
   convertPaidReport,
 } from "@/lib/payments/report-conversion";
@@ -23,6 +25,7 @@ type PayAfterConfirmation = {
   providerOrderId: string;
   providerRef: string;
   amount: number;
+  paymentMode?: PaymentMode;
 };
 
 type ConfirmedRow = {
@@ -122,6 +125,12 @@ export async function markPayAfterOrderPaid(
   input: PayAfterConfirmation
 ): Promise<boolean> {
   validateConfirmation(input);
+
+  const mode = input.paymentMode ?? "test";
+
+  if (mode !== resolveOrderPaymentMode(input.provider)) {
+    throw new Error("Payment confirmation mode mismatch.");
+  }
 
   assertProviderAvailable(
     input.provider
@@ -246,7 +255,7 @@ export async function markPayAfterOrderPaid(
           and provider =
             ${input.provider}
 
-          and payment_mode = 'test'
+          and payment_mode = ${mode}
 
           and provider_order_id =
             ${input.providerOrderId}
@@ -337,7 +346,7 @@ export async function markPayAfterOrderPaid(
               and o.provider =
                 ${input.provider}
 
-              and o.payment_mode = 'test'
+              and o.payment_mode = ${mode}
 
               and o.provider_order_id =
                 ${input.providerOrderId}

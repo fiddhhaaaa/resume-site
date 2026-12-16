@@ -329,6 +329,8 @@ async function findStripeOrder(
 
       and provider_order_id = ${sessionId}
 
+      and payment_mode = 'test'
+
     limit 2
   `;
 
