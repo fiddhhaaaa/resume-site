@@ -187,3 +187,7 @@ export function isStripePaymentIntentId(
     /^pi_[A-Za-z0-9]{1,256}$/.test(value)
   );
 }
+export function getStripeModeClient(): Stripe {
+  const config = getStripeModeConfig();
+  return new Stripe(config.secretKey, { timeout: 15000, maxNetworkRetries: 0 });
+}

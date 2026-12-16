@@ -1,3 +1,5 @@
+import { requirePaymentMode, matchesStripeSessionMode, matchesStripeLiveMode } from "@/lib/payments/payment-mode";
+import { getStripeModeClient } from "@/lib/payments/stripe";
 
 import "server-only";
 
@@ -411,6 +413,208 @@ export async function createStripeCheckoutSession(
     session.object !== "checkout.session" ||
     !isStripeCheckoutSessionId(session.id) ||
     session.livemode !== false ||
+    session.mode !== "payment" ||
+    session.status !== "open" ||
+    session.payment_status !== "unpaid" ||
+    session.currency !== "aed" ||
+    session.amount_total !== order.amount ||
+    session.client_reference_id !== order.id ||
+    session.metadata?.order_id !== order.id ||
+    session.metadata?.country !== "AE" ||
+    session.metadata?.currency !== "AED" ||
+    session.metadata?.payment_option !== paymentOption
+  ) {
+    throw new Error(
+      "Invalid Stripe Checkout Session response."
+    );
+  }
+
+  // 8. Verify Adaptive Pricing is disabled.
+  //
+  // Fail closed if Stripe does not explicitly
+  // confirm fixed-currency checkout.
+
+  if (
+    session.adaptive_pricing?.enabled !== false
+  ) {
+    throw new Error(
+      "Unexpected Stripe Adaptive Pricing configuration."
+    );
+  }
+
+  // 9. Validate the returned payment methods.
+
+  if (
+    !Array.isArray(
+      session.payment_method_types
+    ) ||
+    session.payment_method_types.length !== 1 ||
+    session.payment_method_types[0] !== "card"
+  ) {
+    throw new Error(
+      "Unexpected Stripe payment methods."
+    );
+  }
+
+  // 10. Validate the hosted payment URL.
+
+  if (
+    !isStripeHostedCheckoutUrl(session.url)
+  ) {
+    throw new Error(
+      "Invalid Stripe hosted checkout URL."
+    );
+  }
+
+  // 11. Return validated session information.
+  //
+  // The dispatcher must associate this session
+  // with the local order and recheck availability
+  // before releasing the URL to the customer.
+
+  return {
+    sessionId: session.id,
+
+    checkoutUrl: session.url,
+  };
+}
+
+export async function createStripeModeCheckoutSession(
+  order: StripeCheckoutOrder
+): Promise<StripeCheckoutSessionResult> {
+  // 1. Enforce sandbox protection.
+
+  const mode = requirePaymentMode("stripe");
+
+  // Existing callers default to prepaid.
+  // Explicit invalid values must fail closed.
+
+  const paymentOption =
+    order.paymentOption === undefined
+      ? "prepaid"
+      : order.paymentOption;
+
+  assertValidPaymentOption(paymentOption);
+
+  // 2. Enforce independent launch controls.
+
+  assertStripeCheckoutAvailable(
+    paymentOption
+  );
+
+  // 3. Validate the internal order.
+
+  validateStripeCheckoutOrder(
+    order,
+    paymentOption
+  );
+
+  // 4. Validate the website origin.
+
+  const siteOrigin =
+    getCheckoutSiteOrigin();
+
+  const orderUrl = new URL(
+    `/order/${order.token}`,
+    siteOrigin
+  ).toString();
+
+  // 5. Initialize Stripe.
+
+  const stripe = getStripeModeClient();
+
+  const metadata = {
+    order_id: order.id,
+    country: "AE",
+    currency: "AED",
+    payment_option: paymentOption,
+  };
+
+  // Recheck availability before contacting Stripe.
+
+  assertStripeCheckoutAvailable(
+    paymentOption
+  );
+
+  // 6. Create a hosted Checkout Session.
+  //
+  // Returning to the order page does not
+  // confirm payment.
+  //
+  // UAE orders must remain in AED.
+  // Disable Stripe Adaptive Pricing explicitly.
+
+  const session =
+    await stripe.checkout.sessions.create(
+      {
+        mode: "payment",
+
+        allowed_payment_method_types: [
+          "card",
+        ],
+
+        adaptive_pricing: {
+          enabled: false,
+        },
+
+        client_reference_id: order.id,
+
+        success_url: orderUrl,
+
+        cancel_url: orderUrl,
+
+        ...(order.email !== null
+          ? {
+              customer_email: order.email,
+            }
+          : {}),
+
+        line_items: [
+          {
+            quantity: 1,
+
+            price_data: {
+              currency: "aed",
+
+              unit_amount: order.amount,
+
+              product_data: {
+                name: "ATS Resume Writing Service",
+
+                description:
+                  "Professional ATS-friendly resume writing service",
+              },
+            },
+          },
+        ],
+
+        metadata,
+
+        payment_intent_data: {
+          metadata: {
+            ...metadata,
+          },
+        },
+
+        allow_promotion_codes: false,
+
+        automatic_tax: {
+          enabled: false,
+        },
+      },
+      {
+        idempotencyKey:
+          `postingglobal-checkout-v1-${order.id}`,
+      }
+    );
+
+  // 7. Validate the Stripe response.
+
+  if (
+    !session ||
+    session.object !== "checkout.session" ||
+    !matchesStripeSessionMode(session.id, mode) ||
+    !matchesStripeLiveMode(session.livemode, mode) ||
     session.mode !== "payment" ||
     session.status !== "open" ||
     session.payment_status !== "unpaid" ||

@@ -140,6 +140,7 @@ type LocalOrder = {
   id: string;
   token: string;
   provider: string;
+  payment_mode: string | null;
   country: string;
   currency: string;
   amount: number;
@@ -228,6 +229,7 @@ function setLocalOrder(order: PaymentOrder): void {
     id: order.id,
     token: order.token,
     provider: order.provider,
+    payment_mode: order.provider === "dev" ? "dev" : "test",
     country: order.country,
     currency: order.currency,
     amount: order.amount,
@@ -256,6 +258,8 @@ function configureEnvironment(): void {
 
     PAYMENT_PROVIDER: "razorpay",
 
+    RAZORPAY_LIVE_ENABLED: "false",
+    STRIPE_LIVE_ENABLED: "false",
     RAZORPAY_SANDBOX_ENABLED: "true",
     RAZORPAY_KEY_ID: "rzp_test_synthetic",
     RAZORPAY_KEY_SECRET: "synthetic_razorpay_secret",
@@ -302,6 +306,7 @@ function assertCommonPredicates(query: string): void {
   const required = [
     "where id = ?::uuid",
     "and token = ?",
+    "and payment_mode = ?",
     "and payment_option = 'prepaid'",
     "and status = 'pending'",
     "and paid_at is null",
@@ -356,6 +361,7 @@ function isEligible(
   token: unknown,
   amount: unknown,
   currency: unknown,
+  paymentMode: unknown,
   email?: unknown
 ): boolean {
   if (!localOrder) {
@@ -366,6 +372,7 @@ function isEligible(
     localOrder.id !== id ||
     localOrder.token !== token ||
     localOrder.provider !== provider ||
+    localOrder.payment_mode !== paymentMode ||
     localOrder.amount !== amount ||
     localOrder.currency !== currency ||
     localOrder.payment_option !== "prepaid" ||
@@ -415,7 +422,7 @@ async function mockSql(
     assertStripePredicates(query);
 
     expect(query).toContain("limit 1");
-    expect(values).toHaveLength(4);
+    expect(values).toHaveLength(5);
 
     if (failSelect) {
       throw new Error(
@@ -423,7 +430,8 @@ async function mockSql(
       );
     }
 
-    const [id, token, amount, email] = values;
+    const [id, token, paymentMode, amount, email] = values;
+    expect(paymentMode).toBe("test");
 
     const eligible = isEligible(
       "stripe",
@@ -431,6 +439,7 @@ async function mockSql(
       token,
       amount,
       "AED",
+      paymentMode,
       email
     );
 
@@ -460,7 +469,7 @@ async function mockSql(
       "update public.orders set provider_order_id = ?"
     );
 
-    expect(values).toHaveLength(5);
+    expect(values).toHaveLength(6);
 
     if (failUpdate) {
       throw new Error(
@@ -474,9 +483,12 @@ async function mockSql(
       remoteId,
       id,
       token,
+      paymentMode,
       amount,
       lastValue,
     ] = values;
+
+    expect(paymentMode).toBe("test");
 
     if (query.includes("provider = 'stripe'")) {
       assertStripePredicates(query);
@@ -489,6 +501,7 @@ async function mockSql(
         token,
         amount,
         "AED",
+        paymentMode,
         lastValue
       );
     } else if (
@@ -503,7 +516,8 @@ async function mockSql(
         id,
         token,
         amount,
-        lastValue
+        lastValue,
+        paymentMode
       );
     } else {
       unexpectedSql++;
@@ -1901,6 +1915,18 @@ describe("Actual UAE availability integration", () => {
       localOrder!.provider_order_id
     ).toBeNull();
 
+    expectNoPaymentConfirmation();
+  });
+});
+
+describe("Stored payment mode isolation", () => {
+  it.each(["live", "dev", null])("Rejects mismatched Stripe order mode: %s", async (mode) => {
+    mocks.uaeReady = true;
+    const order = makeStripeOrder();
+    setLocalOrder(order);
+    localOrder!.payment_mode = mode;
+    await expect(createCheckout(order)).rejects.toThrow(ELIGIBILITY_ERROR);
+    expectNoGatewayCalls();
     expectNoPaymentConfirmation();
   });
 });

@@ -1,3 +1,4 @@
+import { resolveOrderPaymentMode } from "@/lib/payments/payment-mode";
 
 import "server-only";
 
@@ -253,6 +254,7 @@ async function assertPayAfterOrderEligible(
       and o.token = ${order.token}
 
       and o.provider = ${order.provider}
+      and o.payment_mode = ${resolveOrderPaymentMode(order.provider)}
 
       and o.country = ${order.country}
 
@@ -443,6 +445,7 @@ async function razorpayCheckout(
             and token = ${order.token}
 
             and provider = 'razorpay'
+            and payment_mode = ${resolveOrderPaymentMode(order.provider)}
 
             and country = 'IN'
 
@@ -476,6 +479,7 @@ async function razorpayCheckout(
             and o.token = ${order.token}
 
             and o.provider = 'razorpay'
+            and o.payment_mode = ${resolveOrderPaymentMode(order.provider)}
 
             and o.country = 'IN'
 
@@ -610,6 +614,7 @@ async function stripeCheckout(
         and token = ${order.token}
 
         and provider = 'stripe'
+        and payment_mode = ${resolveOrderPaymentMode(order.provider)}
 
         and country = 'AE'
 
@@ -704,6 +709,7 @@ async function stripeCheckout(
             and token = ${order.token}
 
             and provider = 'stripe'
+            and payment_mode = ${resolveOrderPaymentMode(order.provider)}
 
             and country = 'AE'
 
@@ -740,6 +746,7 @@ async function stripeCheckout(
             and o.token = ${order.token}
 
             and o.provider = 'stripe'
+            and o.payment_mode = ${resolveOrderPaymentMode(order.provider)}
 
             and o.country = 'AE'
 
