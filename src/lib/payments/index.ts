@@ -1,4 +1,4 @@
-import { resolveOrderPaymentMode } from "@/lib/payments/payment-mode";
+import { resolveOrderPaymentMode, requirePaymentMode } from "@/lib/payments/payment-mode";
 
 import "server-only";
 
@@ -21,18 +21,18 @@ import { markOrderPaid } from "@/lib/orders";
 import { db } from "@/lib/db";
 
 import {
-  createRazorpayOrder,
-  getRazorpayConfig,
-  assertRazorpaySandboxEnabled,
+  createRazorpayModeOrder,
+  getRazorpayModeConfig,
+
 } from "@/lib/payments/razorpay";
 
 import {
-  assertStripeSandboxEnabled,
-  getStripeConfig,
+
+  getStripeModeConfig,
 } from "@/lib/payments/stripe";
 
 import {
-  createStripeCheckoutSession,
+  createStripeModeCheckoutSession,
 } from "@/lib/payments/stripe-checkout";
 
 // --------------------------------------------------
@@ -170,9 +170,9 @@ export function resolvePaymentProvider(
     }
 
     if (provider === "razorpay") {
-      assertRazorpaySandboxEnabled();
+      requirePaymentMode("razorpay");
 
-      getRazorpayConfig();
+      getRazorpayModeConfig();
 
       return "razorpay";
     }
@@ -185,9 +185,9 @@ export function resolvePaymentProvider(
   // UAE PAYMENT PROVIDER
 
   if (country === "AE") {
-    assertStripeSandboxEnabled();
+    requirePaymentMode("stripe");
 
-    getStripeConfig();
+    getStripeModeConfig();
 
     return "stripe";
   }
@@ -393,7 +393,7 @@ async function razorpayCheckout(
     paymentOption
   );
 
-  assertRazorpaySandboxEnabled();
+  requirePaymentMode("razorpay");
 
   if (
     order.provider !== "razorpay" ||
@@ -405,7 +405,7 @@ async function razorpayCheckout(
     );
   }
 
-  const { keyId } = getRazorpayConfig();
+  const { keyId } = getRazorpayModeConfig();
 
   const sql = db();
 
@@ -422,11 +422,11 @@ async function razorpayCheckout(
       paymentOption
     );
 
-    assertRazorpaySandboxEnabled();
+    requirePaymentMode("razorpay");
   }
 
   const remoteOrder =
-    await createRazorpayOrder({
+    await createRazorpayModeOrder({
       id: order.id,
       amount: order.amount,
       currency: order.currency,
@@ -536,7 +536,7 @@ async function razorpayCheckout(
       paymentOption
     );
 
-    assertRazorpaySandboxEnabled();
+    requirePaymentMode("razorpay");
   }
 
   const orderUrl = new URL(
@@ -581,7 +581,7 @@ async function stripeCheckout(
     paymentOption
   );
 
-  assertStripeSandboxEnabled();
+  requirePaymentMode("stripe");
 
   if (
     order.provider !== "stripe" ||
@@ -593,7 +593,7 @@ async function stripeCheckout(
     );
   }
 
-  getStripeConfig();
+  getStripeModeConfig();
 
   const sql = db();
 
@@ -659,14 +659,14 @@ async function stripeCheckout(
     paymentOption
   );
 
-  assertStripeSandboxEnabled();
+  requirePaymentMode("stripe");
 
   // --------------------------------------------------
   // 3. Create a validated Checkout Session.
   // --------------------------------------------------
 
   const session =
-    await createStripeCheckoutSession({
+    await createStripeModeCheckoutSession({
       id: order.id,
 
       token: order.token,
@@ -807,7 +807,7 @@ async function stripeCheckout(
     paymentOption
   );
 
-  assertStripeSandboxEnabled();
+  requirePaymentMode("stripe");
 
   // --------------------------------------------------
   // 6. Return checkout and private order URLs.

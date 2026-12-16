@@ -243,9 +243,10 @@ function validateStripeCheckoutOrder(
 // --------------------------------------------------
 
 function assertStripeCheckoutAvailable(
-  paymentOption: PaymentOption
+  paymentOption: PaymentOption,
+  mode: "test" | "live" = "test"
 ): void {
-  assertStripeSandboxEnabled();
+  if (requirePaymentMode("stripe") !== mode) throw new Error("Stripe checkout mode mismatch.");
 
   if (paymentOption === "prepaid") {
     if (
@@ -499,7 +500,8 @@ export async function createStripeModeCheckoutSession(
   // 2. Enforce independent launch controls.
 
   assertStripeCheckoutAvailable(
-    paymentOption
+    paymentOption,
+    mode
   );
 
   // 3. Validate the internal order.
@@ -533,7 +535,8 @@ export async function createStripeModeCheckoutSession(
   // Recheck availability before contacting Stripe.
 
   assertStripeCheckoutAvailable(
-    paymentOption
+    paymentOption,
+    mode
   );
 
   // 6. Create a hosted Checkout Session.

@@ -78,6 +78,7 @@ vi.mock(
     return {
       ...actual,
       createStripeCheckoutSession: mocks.stripeCreate,
+      createStripeModeCheckoutSession: mocks.stripeCreate,
     };
   }
 );
@@ -92,6 +93,7 @@ vi.mock(
     return {
       ...actual,
       createRazorpayOrder: mocks.razorpayCreate,
+      createRazorpayModeOrder: mocks.razorpayCreate,
     };
   }
 );
@@ -933,7 +935,7 @@ describe("Launch protection", () => {
 
     await expect(
       createCheckout(makeStripeOrder())
-    ).rejects.toThrow(SANDBOX_ERROR);
+    ).rejects.toThrow("Payment mode is unavailable.");
 
     expectNoGatewayCalls();
 
@@ -947,7 +949,7 @@ describe("Launch protection", () => {
 
     await expect(
       createCheckout(makeStripeOrder())
-    ).rejects.toThrow(SANDBOX_ERROR);
+    ).rejects.toThrow("Payment mode is unavailable.");
 
     expectNoGatewayCalls();
   });
@@ -1513,7 +1515,7 @@ describe("Stripe session association", () => {
 
     await expect(
       createCheckout(makeStripeOrder())
-    ).rejects.toThrow(SANDBOX_ERROR);
+    ).rejects.toThrow("Payment mode is unavailable.");
 
     expectNoGatewayCalls();
   });
@@ -1544,7 +1546,7 @@ describe("Stripe session association", () => {
 
     await expect(
       createCheckout(makeStripeOrder())
-    ).rejects.toThrow(SANDBOX_ERROR);
+    ).rejects.toThrow("Payment mode is unavailable.");
 
     expectNoPaymentConfirmation();
   });

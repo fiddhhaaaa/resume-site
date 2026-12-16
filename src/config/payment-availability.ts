@@ -7,10 +7,12 @@ import type {
 
 import {
   isRazorpaySandboxEnabled,
+  isRazorpayLiveEnabled,
 } from "@/lib/payments/razorpay";
 
 import {
   isStripeSandboxEnabled,
+  isStripeLiveEnabled,
 } from "@/lib/payments/stripe";
 
 // --------------------------------------------------
@@ -140,14 +142,14 @@ function isPrepaidProviderReady(
       }
 
       if (provider === "razorpay") {
-        return isRazorpaySandboxEnabled();
+        return isRazorpaySandboxEnabled() || isRazorpayLiveEnabled();
       }
 
       return false;
     }
 
     case "AE":
-      return isStripeSandboxEnabled();
+      return isStripeSandboxEnabled() || isStripeLiveEnabled();
 
     default:
       return false;
