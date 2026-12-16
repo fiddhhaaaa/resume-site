@@ -180,6 +180,17 @@ export default function AdminReportActions({
         : ""
     );
 
+  const originalBillingCountry =
+    billingCountry === "IN" ||
+    billingCountry === "AE"
+      ? billingCountry
+      : null;
+
+  const billingCountryChanged =
+    originalBillingCountry !== null &&
+    country !== "" &&
+    country !== originalBillingCountry;
+
   const [executiveNotes, setExecutiveNotes] =
     useState(notes ?? "");
 
@@ -308,6 +319,32 @@ export default function AdminReportActions({
       return;
     }
 
+    if (billingCountryChanged) {
+      const originalLabel =
+        originalBillingCountry === "AE"
+          ? "UAE (AED)"
+          : "India (INR)";
+
+      const newLabel =
+        country === "AE"
+          ? "UAE (AED)"
+          : "India (INR)";
+
+      const confirmed = window.confirm(
+        "Confirm billing country change?\n\n" +
+          "Original: " + originalLabel + "\n" +
+          "New: " + newLabel + "\n\n" +
+          "This changes the payment currency, " +
+          "pricing and payment gateway.\n\n" +
+          "Continue only if the customer has " +
+          "confirmed this correction."
+      );
+
+      if (!confirmed) {
+        return;
+      }
+    }
+
     busy.current = true;
 
     setSaving(true);
@@ -326,6 +363,12 @@ export default function AdminReportActions({
 
             billingCountry: country,
 
+            expectedBillingCountry:
+              originalBillingCountry,
+
+            confirmBillingCountryChange:
+              billingCountryChanged,
+
             notes: executiveNotes.trim(),
 
             confirmContact: true,
@@ -333,6 +376,19 @@ export default function AdminReportActions({
             confirmExistingCustomer,
           }
         );
+
+      if (
+        result?.code === "BILLING_COUNTRY_STALE"
+      ) {
+        setError(
+          result.error ??
+            "Billing country changed. Refresh the page."
+        );
+
+        setRefreshRequired(true);
+        router.refresh();
+        return;
+      }
 
       if (
         result?.code ===
@@ -667,6 +723,27 @@ export default function AdminReportActions({
                 of the customer's phone number
                 and target job market.
               </p>
+
+              {originalBillingCountry && (
+                <p className="mt-2 text-xs text-zinc-600">
+                  Recorded billing country:{" "}
+                  {originalBillingCountry === "AE"
+                    ? "UAE (AED)"
+                    : "India (INR)"}
+                </p>
+              )}
+
+              {billingCountryChanged && (
+                <div
+                  role="alert"
+                  className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"
+                >
+                  You are changing the recorded billing
+                  country. This affects pricing, currency
+                  and the payment gateway. Confirm the
+                  correction with the customer before saving.
+                </div>
+              )}
             </div>
 
             <div>

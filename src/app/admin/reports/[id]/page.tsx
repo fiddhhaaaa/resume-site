@@ -499,10 +499,6 @@ async function getReport(
         and l.lead_status <> 'do_not_contact'
         and lower(coalesce(l.email, ''))
           not like '%@deleted.invalid'
-        and (
-          l.billing_country is null
-          or l.billing_country = rr.billing_country
-        )
       ) is true as customer_confirmed,
 
       linked_order.id as existing_order_id,

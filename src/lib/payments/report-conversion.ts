@@ -132,10 +132,6 @@ export async function convertPaidReport(
           AND lower(coalesce(l.email, ''))
             NOT LIKE '%@deleted.invalid'
 
-          AND (
-            l.billing_country IS NULL
-            OR l.billing_country = o.country
-          )
 
           AND (
             (

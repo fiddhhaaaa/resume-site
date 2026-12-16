@@ -294,10 +294,6 @@ async function updateStatus(
               AND lower(coalesce(l.email, ''))
                 NOT LIKE '%@deleted.invalid'
 
-              AND (
-                l.billing_country IS NULL
-                OR l.billing_country = sr.country
-              )
 
               AND sr.contacted_at IS NOT NULL
 

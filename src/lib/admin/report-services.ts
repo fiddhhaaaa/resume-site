@@ -480,16 +480,10 @@ async function prepareReportService(
       );
     }
 
-    if (
-      customer.billing_country !== null &&
-      customer.billing_country !== country
-    ) {
-      throw new ReportServiceError(
-        "The customer billing country requires review.",
-        409,
-        "BILLING_COUNTRY_MISMATCH"
-      );
-    }
+    // The report request determines the billing
+    // country for this purchase. A customer's
+    // historical billing country must not prevent
+    // purchases in another supported market.
 
     const phoneNumber = normalizeCustomerPhone(
       customer.phone_number

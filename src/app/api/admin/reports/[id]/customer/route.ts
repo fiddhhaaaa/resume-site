@@ -231,6 +231,8 @@ export async function POST(
       "name",
       "phoneNumber",
       "billingCountry",
+      "expectedBillingCountry",
+      "confirmBillingCountryChange",
       "notes",
       "confirmContact",
       "confirmExistingCustomer",
@@ -276,6 +278,29 @@ export async function POST(
       );
     }
 
+    if (
+      body.expectedBillingCountry !== null &&
+      body.expectedBillingCountry !== "IN" &&
+      body.expectedBillingCountry !== "AE"
+    ) {
+      return fail(
+        "Refresh the page to confirm the original billing country.",
+        400,
+        "INVALID_EXPECTED_BILLING_COUNTRY"
+      );
+    }
+
+    if (
+      body.confirmBillingCountryChange !== undefined &&
+      typeof body.confirmBillingCountryChange !== "boolean"
+    ) {
+      return fail(
+        "Invalid billing country confirmation.",
+        400,
+        "INVALID_BILLING_COUNTRY_CONFIRMATION"
+      );
+    }
+
     // Save the customer and link the report.
     //
     // Validation, duplicate protection and
@@ -292,6 +317,12 @@ export async function POST(
 
         billingCountry:
           body.billingCountry,
+
+        expectedBillingCountry:
+          body.expectedBillingCountry,
+
+        confirmBillingCountryChange:
+          body.confirmBillingCountryChange,
 
         notes: body.notes,
 

@@ -42,6 +42,8 @@ export type SaveReportCustomerInput = {
   name: unknown;
   phoneNumber: unknown;
   billingCountry: unknown;
+  expectedBillingCountry?: unknown;
+  confirmBillingCountryChange?: unknown;
   notes?: unknown;
   confirmExistingCustomer?: unknown;
 };
@@ -51,6 +53,7 @@ type ReportRequestRow = {
   report_id: string;
   lead_id: string | null;
   status: ReportRequestStatus;
+  billing_country: CountryCode | null;
   market: string | null;
   career_level: string | null;
 };
@@ -358,6 +361,7 @@ export async function saveReportCustomer(
           rr.report_id,
           rr.lead_id,
           rr.status,
+          rr.billing_country,
           r.meta ->> 'applyingTo'
             AS market,
           r.meta ->> 'level'
@@ -378,6 +382,67 @@ export async function saveReportCustomer(
           404,
           "REPORT_NOT_FOUND"
         );
+      }
+
+      // Validate billing country against the locked
+      // report request, not the customer's phone number
+      // or historical billing country.
+
+      const expectedCountry =
+        input.expectedBillingCountry;
+
+      const countryChangeConfirmed =
+        input.confirmBillingCountryChange;
+
+      if (
+        expectedCountry !== undefined &&
+        expectedCountry !== null &&
+        expectedCountry !== "IN" &&
+        expectedCountry !== "AE"
+      ) {
+        throw new CustomerManagementError(
+          "Invalid original billing country.",
+          400,
+          "INVALID_EXPECTED_BILLING_COUNTRY"
+        );
+      }
+
+      if (
+        countryChangeConfirmed !== undefined &&
+        typeof countryChangeConfirmed !== "boolean"
+      ) {
+        throw new CustomerManagementError(
+          "Invalid billing country confirmation.",
+          400,
+          "INVALID_BILLING_COUNTRY_CONFIRMATION"
+        );
+      }
+
+      if (
+        expectedCountry !== undefined &&
+        expectedCountry !== request.billing_country
+      ) {
+        throw new CustomerManagementError(
+          "The billing country has changed. Refresh the page before saving.",
+          409,
+          "BILLING_COUNTRY_STALE"
+        );
+      }
+
+      if (
+        request.billing_country !== null &&
+        request.billing_country !== billingCountry
+      ) {
+        if (
+          expectedCountry !== request.billing_country ||
+          countryChangeConfirmed !== true
+        ) {
+          throw new CustomerManagementError(
+            "Confirm the billing country change before saving customer details.",
+            409,
+            "BILLING_COUNTRY_CHANGE_CONFIRMATION_REQUIRED"
+          );
+        }
       }
 
       // Do not modify converted requests.

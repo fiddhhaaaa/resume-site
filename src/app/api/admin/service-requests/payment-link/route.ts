@@ -620,10 +620,6 @@ async function claimCheckout(
               and sr.email is not distinct from
                 lower(trim(l.email))
 
-              and (
-                l.billing_country is null
-                or l.billing_country = sr.country
-              )
 
               and exists (
                 select 1
