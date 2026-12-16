@@ -1,3 +1,4 @@
+import { resolveOrderPaymentMode } from "@/lib/payments/payment-mode";
 import "server-only";
 
 import { db } from "@/lib/db";
@@ -877,6 +878,7 @@ async function prepareReportService(
         currency,
         amount,
         provider,
+        payment_mode,
         payment_option,
         source,
         status,
@@ -897,6 +899,7 @@ async function prepareReportService(
         ${currency},
         ${amount},
         ${provider},
+        ${resolveOrderPaymentMode(provider)},
         'prepaid',
         'free_ats',
         'pending',

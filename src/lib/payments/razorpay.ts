@@ -1,4 +1,13 @@
+import "server-only";
+
 import { Buffer } from "node:buffer";
+
+import {
+  getPaymentMode,
+  requirePaymentMode,
+  matchesRazorpayKeyMode,
+  type PaymentMode,
+} from "@/lib/payments/payment-mode";
 
 type RazorpayOrderInput = {
   id: string;
@@ -15,41 +24,28 @@ type RazorpayOrderResponse = {
   status: string;
 };
 
+export type RazorpayConfig = {
+  keyId: string;
+  keySecret: string;
+  mode: PaymentMode;
+};
+
 // --------------------------------------------------
-// CENTRALIZED RAZORPAY SANDBOX PROTECTION
+// PAYMENT MODE PROTECTION
 // --------------------------------------------------
 
 export function isRazorpaySandboxEnabled(): boolean {
-  // Require the explicitly configured provider.
+  return (
+    process.env.PAYMENT_PROVIDER === "razorpay" &&
+    getPaymentMode("razorpay") === "test"
+  );
+}
 
-  if (
-    process.env.PAYMENT_PROVIDER !== "razorpay"
-  ) {
-    return false;
-  }
-
-  // Never permit sandbox payments on
-  // the Vercel production deployment.
-
-  if (
-    process.env.VERCEL_ENV === "production"
-  ) {
-    return false;
-  }
-
-  // Require explicit sandbox approval
-  // in every environment.
-  //
-  // Missing, empty or invalid values
-  // must fail closed.
-
-  if (
-    process.env.RAZORPAY_SANDBOX_ENABLED !== "true"
-  ) {
-    return false;
-  }
-
-  return true;
+export function isRazorpayLiveEnabled(): boolean {
+  return (
+    process.env.PAYMENT_PROVIDER === "razorpay" &&
+    getPaymentMode("razorpay") === "live"
+  );
 }
 
 export function assertRazorpaySandboxEnabled(): void {
@@ -61,11 +57,19 @@ export function assertRazorpaySandboxEnabled(): void {
 }
 
 // --------------------------------------------------
-// RAZORPAY CONFIGURATION
+// MODE-AWARE CONFIGURATION
 // --------------------------------------------------
 
-export function getRazorpayConfig() {
-  assertRazorpaySandboxEnabled();
+export function getRazorpayModeConfig(): RazorpayConfig {
+  if (
+    process.env.PAYMENT_PROVIDER !== "razorpay"
+  ) {
+    throw new Error(
+      "Razorpay provider is unavailable."
+    );
+  }
+
+  const mode = requirePaymentMode("razorpay");
 
   const keyId =
     process.env.RAZORPAY_KEY_ID?.trim();
@@ -79,14 +83,28 @@ export function getRazorpayConfig() {
     );
   }
 
-  // Only test credentials are permitted
-  // during sandbox development.
-
-  if (!keyId.startsWith("rzp_test_")) {
+  if (!matchesRazorpayKeyMode(keyId, mode)) {
     throw new Error(
-      "Only Razorpay test keys are permitted"
+      mode === "test" ? "Only Razorpay test keys are permitted" : "Only Razorpay live keys are permitted"
     );
   }
+
+  return {
+    keyId,
+    keySecret,
+    mode,
+  };
+}
+
+// --------------------------------------------------
+// EXISTING SANDBOX CONFIGURATION
+// --------------------------------------------------
+
+export function getRazorpayConfig() {
+  assertRazorpaySandboxEnabled();
+
+  const { keyId, keySecret } =
+    getRazorpayModeConfig();
 
   return {
     keyId,

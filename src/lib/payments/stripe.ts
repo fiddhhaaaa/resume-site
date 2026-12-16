@@ -2,29 +2,35 @@ import "server-only";
 
 import Stripe from "stripe";
 
+import {
+  getPaymentMode,
+  requirePaymentMode,
+  matchesStripeSessionMode,
+  type PaymentMode,
+} from "@/lib/payments/payment-mode";
+
 export type StripeSandboxConfig = {
   secretKey: string;
   publishableKey: string | null;
 };
 
-/**
- * Stripe sandbox is permitted only when explicitly
- * enabled and never in Vercel production.
- */
-export function isStripeSandboxEnabled(): boolean {
-  if (process.env.VERCEL_ENV === "production") {
-    return false;
-  }
+export type StripeModeConfig =
+  StripeSandboxConfig & {
+    mode: PaymentMode;
+  };
 
-  return (
-    process.env.STRIPE_SANDBOX_ENABLED === "true"
-  );
+// --------------------------------------------------
+// PAYMENT MODE PROTECTION
+// --------------------------------------------------
+
+export function isStripeSandboxEnabled(): boolean {
+  return getPaymentMode("stripe") === "test";
 }
 
-/**
- * Fail closed when Stripe sandbox operations
- * are not permitted.
- */
+export function isStripeLiveEnabled(): boolean {
+  return getPaymentMode("stripe") === "live";
+}
+
 export function assertStripeSandboxEnabled(): void {
   if (!isStripeSandboxEnabled()) {
     throw new Error(
@@ -33,12 +39,12 @@ export function assertStripeSandboxEnabled(): void {
   }
 }
 
-/**
- * Validate Stripe credentials without exposing
- * secret values in errors or logs.
- */
-export function getStripeConfig(): StripeSandboxConfig {
-  assertStripeSandboxEnabled();
+// --------------------------------------------------
+// MODE-AWARE CONFIGURATION
+// --------------------------------------------------
+
+export function getStripeModeConfig(): StripeModeConfig {
+  const mode = requirePaymentMode("stripe");
 
   const secretKey =
     process.env.STRIPE_SECRET_KEY?.trim();
@@ -48,27 +54,59 @@ export function getStripeConfig(): StripeSandboxConfig {
       .NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
       ?.trim() || null;
 
+  const secretPrefix =
+    mode === "live"
+      ? "sk_live_"
+      : "sk_test_";
+
+  const publishablePrefix =
+    mode === "live"
+      ? "pk_live_"
+      : "pk_test_";
+
   if (
     !secretKey ||
-    !secretKey.startsWith("sk_test_") ||
-    secretKey.length <= "sk_test_".length
+    !secretKey.startsWith(secretPrefix) ||
+    secretKey.length <= secretPrefix.length
   ) {
     throw new Error(
-      "Stripe test secret key is not configured."
+      mode === "test" ? "Stripe test secret key is not configured." : "Stripe live secret key is not configured."
     );
   }
 
   if (
     publishableKey !== null &&
     (
-      !publishableKey.startsWith("pk_test_") ||
-      publishableKey.length <= "pk_test_".length
+      !publishableKey.startsWith(
+        publishablePrefix
+      ) ||
+      publishableKey.length <=
+        publishablePrefix.length
     )
   ) {
     throw new Error(
-      "Invalid Stripe test publishable key."
+      mode === "test" ? "Invalid Stripe test publishable key." : "Invalid Stripe live publishable key."
     );
   }
+
+  return {
+    secretKey,
+    publishableKey,
+    mode,
+  };
+}
+
+// --------------------------------------------------
+// EXISTING SANDBOX CONFIGURATION
+// --------------------------------------------------
+
+export function getStripeConfig(): StripeSandboxConfig {
+  assertStripeSandboxEnabled();
+
+  const {
+    secretKey,
+    publishableKey,
+  } = getStripeModeConfig();
 
   return {
     secretKey,
@@ -76,12 +114,10 @@ export function getStripeConfig(): StripeSandboxConfig {
   };
 }
 
-/**
- * Create an authenticated server-side Stripe client.
- *
- * Configuration is checked on every invocation.
- * No Stripe API requests are made here.
- */
+// --------------------------------------------------
+// STRIPE CLIENT
+// --------------------------------------------------
+
 export function getStripeClient(): Stripe {
   const config = getStripeConfig();
 
@@ -91,14 +127,12 @@ export function getStripeClient(): Stripe {
   });
 }
 
-/**
- * Validate the webhook signing secret separately.
- *
- * Checkout and read-only API operations do not
- * require the webhook secret.
- */
-export function getStripeWebhookSecret(): string {
-  assertStripeSandboxEnabled();
+// --------------------------------------------------
+// WEBHOOK CONFIGURATION
+// --------------------------------------------------
+
+export function getStripeModeWebhookSecret(): string {
+  requirePaymentMode("stripe");
 
   const secret =
     process.env.STRIPE_WEBHOOK_SECRET?.trim();
@@ -116,24 +150,35 @@ export function getStripeWebhookSecret(): string {
   return secret;
 }
 
-/**
- * Validate Stripe Checkout Session identifiers.
- */
+export function getStripeWebhookSecret(): string {
+  assertStripeSandboxEnabled();
+
+  return getStripeModeWebhookSecret();
+}
+
+// --------------------------------------------------
+// IDENTIFIER VALIDATION
+// --------------------------------------------------
+
 export function isStripeCheckoutSessionId(
   value: unknown
 ): value is string {
-  return (
-    typeof value === "string" &&
-    /^cs_test_[A-Za-z0-9]{1,256}$/.test(value)
+  return matchesStripeSessionMode(
+    value,
+    "test"
   );
 }
 
-/**
- * Validate Stripe Payment Intent identifiers.
- *
- * Payment Intent identifiers alone do not
- * establish whether a payment is in test mode.
- */
+export function isStripeModeCheckoutSessionId(
+  value: unknown,
+  mode: PaymentMode
+): value is string {
+  return matchesStripeSessionMode(
+    value,
+    mode
+  );
+}
+
 export function isStripePaymentIntentId(
   value: unknown
 ): value is string {

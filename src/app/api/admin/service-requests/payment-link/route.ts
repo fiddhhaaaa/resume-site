@@ -1,3 +1,4 @@
+import { resolveOrderPaymentMode } from "@/lib/payments/payment-mode";
 
 import { randomUUID } from "node:crypto";
 
@@ -944,6 +945,7 @@ async function claimCheckout(
           currency,
           amount,
           provider,
+          payment_mode,
           status,
           payment_option,
           source,
@@ -962,6 +964,7 @@ async function claimCheckout(
           ${request.currency},
           ${request.amount},
           ${provider},
+          ${resolveOrderPaymentMode(provider)},
           'pending',
           'pay_after',
           ${request.source},

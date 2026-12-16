@@ -1,3 +1,4 @@
+import { resolveOrderPaymentMode } from "@/lib/payments/payment-mode";
 import { NextResponse } from "next/server";
 import { parsePhoneNumberFromString } from "libphonenumber-js/max";
 
@@ -594,6 +595,7 @@ export async function POST(
             currency,
             amount,
             provider,
+            payment_mode,
             status,
             payment_option,
             source,
@@ -609,6 +611,7 @@ export async function POST(
             ${currency},
             ${amount},
             ${provider},
+            ${resolveOrderPaymentMode(provider)},
             'pending',
             ${paymentOption},
             'direct',

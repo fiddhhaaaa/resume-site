@@ -845,3 +845,13 @@ describe("6G.4 - Confirmation privacy safeguards", () => {
     expect(m.whatsapp).not.toHaveBeenCalled();
   });
 });
+beforeEach(() => {
+  vi.stubEnv("VERCEL_ENV", "preview");
+  vi.stubEnv("PAYMENT_PROVIDER", "razorpay");
+
+  vi.stubEnv("RAZORPAY_SANDBOX_ENABLED", "true");
+  vi.stubEnv("RAZORPAY_LIVE_ENABLED", "false");
+
+  vi.stubEnv("STRIPE_SANDBOX_ENABLED", "true");
+  vi.stubEnv("STRIPE_LIVE_ENABLED", "false");
+});
