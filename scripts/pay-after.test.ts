@@ -637,6 +637,7 @@ describe("6G.2 - Executive payment link", () => {
           currency: "INR",
           amount: 70000,
           provider: "razorpay",
+          payment_mode: "test",
           provider_order_id: "order_Test123",
           provider_ref: null,
           payment_option: "pay_after",
@@ -653,6 +654,222 @@ describe("6G.2 - Executive payment link", () => {
 
     expect(r.status).toBe(200);
     expect((await r.json()).reused).toBe(true);
+    expect(m.checkout).not.toHaveBeenCalled();
+  });
+
+  it("PA23A - Reject live order in test mode", async () => {
+    m.tx.mockImplementation(async (s) => {
+      const q = query(s);
+
+      if (locks(q)) return [];
+
+      if (claimReportLock(q)) return [];
+
+      if (customerAssociationQuery(q)) {
+        return customerAssociation(row({
+          order_id: ID,
+          status: "awaiting_payment",
+          checkout_creation_status: "created",
+        }));
+      }
+
+      if (
+        q.includes("from public.service_requests") &&
+        q.endsWith("for update")
+      ) {
+        return [row({
+          order_id: ID,
+          status: "awaiting_payment",
+          checkout_creation_status: "created",
+        })];
+      }
+
+      if (q.includes("from public.orders")) {
+        return [{
+          id: ID,
+          token: TOKEN,
+          country: "IN",
+          currency: "INR",
+          amount: 70000,
+          provider: "razorpay",
+          payment_mode: "live",
+          provider_order_id: "order_Test123",
+          provider_ref: null,
+          payment_option: "pay_after",
+          status: "pending",
+          paid_at: null,
+          email: null,
+        }];
+      }
+
+      throw new Error("Unexpected query");
+    });
+
+    const r = await paymentLink(admin());
+
+    expect(r.status).toBe(409);
+    expect(m.checkout).not.toHaveBeenCalled();
+  });
+
+  it("PA23B - Reject development payment mode", async () => {
+    m.tx.mockImplementation(async (s) => {
+      const q = query(s);
+
+      if (locks(q)) return [];
+
+      if (claimReportLock(q)) return [];
+
+      if (customerAssociationQuery(q)) {
+        return customerAssociation(row({
+          order_id: ID,
+          status: "awaiting_payment",
+          checkout_creation_status: "created",
+        }));
+      }
+
+      if (
+        q.includes("from public.service_requests") &&
+        q.endsWith("for update")
+      ) {
+        return [row({
+          order_id: ID,
+          status: "awaiting_payment",
+          checkout_creation_status: "created",
+        })];
+      }
+
+      if (q.includes("from public.orders")) {
+        return [{
+          id: ID,
+          token: TOKEN,
+          country: "IN",
+          currency: "INR",
+          amount: 70000,
+          provider: "razorpay",
+          payment_mode: "dev",
+          provider_order_id: "order_Test123",
+          provider_ref: null,
+          payment_option: "pay_after",
+          status: "pending",
+          paid_at: null,
+          email: null,
+        }];
+      }
+
+      throw new Error("Unexpected query");
+    });
+
+    const r = await paymentLink(admin());
+
+    expect(r.status).toBe(409);
+    expect(m.checkout).not.toHaveBeenCalled();
+  });
+
+  it("PA23C - Reject unclassified payment mode", async () => {
+    m.tx.mockImplementation(async (s) => {
+      const q = query(s);
+
+      if (locks(q)) return [];
+
+      if (claimReportLock(q)) return [];
+
+      if (customerAssociationQuery(q)) {
+        return customerAssociation(row({
+          order_id: ID,
+          status: "awaiting_payment",
+          checkout_creation_status: "created",
+        }));
+      }
+
+      if (
+        q.includes("from public.service_requests") &&
+        q.endsWith("for update")
+      ) {
+        return [row({
+          order_id: ID,
+          status: "awaiting_payment",
+          checkout_creation_status: "created",
+        })];
+      }
+
+      if (q.includes("from public.orders")) {
+        return [{
+          id: ID,
+          token: TOKEN,
+          country: "IN",
+          currency: "INR",
+          amount: 70000,
+          provider: "razorpay",
+          payment_mode: null,
+          provider_order_id: "order_Test123",
+          provider_ref: null,
+          payment_option: "pay_after",
+          status: "pending",
+          paid_at: null,
+          email: null,
+        }];
+      }
+
+      throw new Error("Unexpected query");
+    });
+
+    const r = await paymentLink(admin());
+
+    expect(r.status).toBe(409);
+    expect(m.checkout).not.toHaveBeenCalled();
+  });
+
+  it("PA23D - Reject invalid payment mode", async () => {
+    m.tx.mockImplementation(async (s) => {
+      const q = query(s);
+
+      if (locks(q)) return [];
+
+      if (claimReportLock(q)) return [];
+
+      if (customerAssociationQuery(q)) {
+        return customerAssociation(row({
+          order_id: ID,
+          status: "awaiting_payment",
+          checkout_creation_status: "created",
+        }));
+      }
+
+      if (
+        q.includes("from public.service_requests") &&
+        q.endsWith("for update")
+      ) {
+        return [row({
+          order_id: ID,
+          status: "awaiting_payment",
+          checkout_creation_status: "created",
+        })];
+      }
+
+      if (q.includes("from public.orders")) {
+        return [{
+          id: ID,
+          token: TOKEN,
+          country: "IN",
+          currency: "INR",
+          amount: 70000,
+          provider: "razorpay",
+          payment_mode: "unknown",
+          provider_order_id: "order_Test123",
+          provider_ref: null,
+          payment_option: "pay_after",
+          status: "pending",
+          paid_at: null,
+          email: null,
+        }];
+      }
+
+      throw new Error("Unexpected query");
+    });
+
+    const r = await paymentLink(admin());
+
+    expect(r.status).toBe(409);
     expect(m.checkout).not.toHaveBeenCalled();
   });
 });

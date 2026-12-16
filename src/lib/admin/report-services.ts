@@ -1,4 +1,8 @@
-import { resolveOrderPaymentMode } from "@/lib/payments/payment-mode";
+import {
+  resolveOrderPaymentMode,
+  getPaymentMode,
+  matchesStripeSessionMode,
+} from "@/lib/payments/payment-mode";
 import "server-only";
 
 import { db } from "@/lib/db";
@@ -102,6 +106,7 @@ type ExistingOrderRow = {
   currency: string;
   amount: number;
   provider: string;
+  payment_mode: string | null;
   provider_order_id: string | null;
   provider_ref: string | null;
   payment_option: string;
@@ -276,9 +281,24 @@ function buildPaymentUrl(
 
 function validProviderOrderId(
   provider: string,
-  providerOrderId: string | null
+  providerOrderId: string | null,
+  mode: string | null
 ): boolean {
-  if (!providerOrderId) {
+  if (
+    !providerOrderId ||
+    (mode !== "test" && mode !== "live")
+  ) {
+    return false;
+  }
+
+  if (
+    provider !== "razorpay" &&
+    provider !== "stripe"
+  ) {
+    return false;
+  }
+
+  if (getPaymentMode(provider) !== mode) {
     return false;
   }
 
@@ -288,13 +308,10 @@ function validProviderOrderId(
     );
   }
 
-  if (provider === "stripe") {
-    return /^cs_test_[A-Za-z0-9]{1,256}$/.test(
-      providerOrderId
-    );
-  }
-
-  return false;
+  return matchesStripeSessionMode(
+    providerOrderId,
+    mode
+  );
 }
 
 // --------------------------------------------------
@@ -555,6 +572,7 @@ async function prepareReportService(
         currency,
         amount,
         provider,
+        payment_mode,
         provider_order_id,
         provider_ref,
         payment_option,
@@ -634,7 +652,8 @@ async function prepareReportService(
       if (
         !validProviderOrderId(
           existing.provider,
-          existing.provider_order_id
+          existing.provider_order_id,
+          existing.payment_mode
         )
       ) {
         checkoutReviewRequired();
@@ -1069,11 +1088,13 @@ export async function createReportPrepaidService(
     const rows = await sql<
       {
         id: string;
+        payment_mode: string | null;
         provider_order_id: string | null;
       }[]
     >`
       select
         o.id,
+        o.payment_mode,
         o.provider_order_id
 
       from public.orders o
@@ -1160,7 +1181,8 @@ export async function createReportPrepaidService(
       rows.length !== 1 ||
       !validProviderOrderId(
         order.provider,
-        rows[0].provider_order_id
+        rows[0].provider_order_id,
+        rows[0].payment_mode
       )
     ) {
       throw new Error(

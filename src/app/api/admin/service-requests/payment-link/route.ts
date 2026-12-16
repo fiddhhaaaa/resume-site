@@ -1,4 +1,8 @@
-import { resolveOrderPaymentMode } from "@/lib/payments/payment-mode";
+import {
+  resolveOrderPaymentMode,
+  getPaymentMode,
+  matchesStripeSessionMode,
+} from "@/lib/payments/payment-mode";
 
 import { randomUUID } from "node:crypto";
 
@@ -33,9 +37,7 @@ import type {
   PaymentOrder,
 } from "@/lib/payments";
 
-import {
-  isStripeCheckoutSessionId,
-} from "@/lib/payments/stripe";
+
 
 // --------------------------------------------------
 // CONSTANTS
@@ -99,6 +101,7 @@ type ExistingOrderRow = {
   currency: string;
   amount: number;
   provider: string;
+  payment_mode: string | null;
   provider_order_id: string | null;
   provider_ref: string | null;
   payment_option: string;
@@ -422,8 +425,24 @@ function validPhone(
 
 function validProviderReference(
   provider: string,
-  reference: string | null
+  reference: string | null,
+  mode: string | null
 ): boolean {
+  if (mode !== "test" && mode !== "live") {
+    return false;
+  }
+
+  if (
+    provider !== "razorpay" &&
+    provider !== "stripe"
+  ) {
+    return false;
+  }
+
+  if (getPaymentMode(provider) !== mode) {
+    return false;
+  }
+
   if (
     typeof reference !== "string"
   ) {
@@ -437,8 +456,9 @@ function validProviderReference(
   }
 
   if (provider === "stripe") {
-    return isStripeCheckoutSessionId(
-      reference
+    return matchesStripeSessionMode(
+      reference,
+      mode
     );
   }
 
@@ -748,6 +768,7 @@ async function claimCheckout(
             currency,
             amount,
             provider,
+            payment_mode,
             provider_order_id,
             provider_ref,
             payment_option,
@@ -836,7 +857,8 @@ async function claimCheckout(
           ) ||
           !validProviderReference(
             existing.provider,
-            existing.provider_order_id
+            existing.provider_order_id,
+            existing.payment_mode
           )
         ) {
           return rejected(
@@ -1118,6 +1140,7 @@ async function completeCheckout(
           and o.token = ${order.token}
 
           and o.provider = ${order.provider}
+          and o.payment_mode = ${resolveOrderPaymentMode(order.provider)}
 
           and o.country = sr.country
 
@@ -1209,7 +1232,29 @@ async function completeCheckout(
 
           and o.provider_ref is null
 
-          and o.provider_order_id is not null
+          and (
+            (
+              o.provider = 'razorpay'
+              and o.payment_mode in ('test', 'live')
+              and o.provider_order_id ~
+                '^order_[A-Za-z0-9]{1,64}$'
+            )
+            or (
+              o.provider = 'stripe'
+              and (
+                (
+                  o.payment_mode = 'test'
+                  and o.provider_order_id ~
+                    '^cs_test_[A-Za-z0-9]{1,256}$'
+                )
+                or (
+                  o.payment_mode = 'live'
+                  and o.provider_order_id ~
+                    '^cs_live_[A-Za-z0-9]{1,256}$'
+                )
+              )
+            )
+          )
 
           and lower(coalesce(o.email, ''))
             not like '%@deleted.invalid'
