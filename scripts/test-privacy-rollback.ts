@@ -537,6 +537,7 @@ async function main(): Promise<void> {
           currency,
           amount,
           provider,
+          payment_mode,
           provider_order_id,
           provider_ref,
           status,
@@ -570,6 +571,7 @@ async function main(): Promise<void> {
           'INR',
           60000,
           'razorpay',
+          'test',
           ${`order_test_${safeRunId}`},
           ${`pay_test_${safeRunId}`},
           'delivered',
@@ -608,6 +610,7 @@ async function main(): Promise<void> {
           currency,
           amount,
           provider,
+          payment_mode,
           status
         )
 
@@ -621,6 +624,7 @@ async function main(): Promise<void> {
           'INR',
           60000,
           'razorpay',
+          'test',
           'pending'
         )
       `;
@@ -639,6 +643,7 @@ async function main(): Promise<void> {
           currency,
           amount,
           provider,
+          payment_mode,
           status
         )
 
@@ -651,6 +656,7 @@ async function main(): Promise<void> {
           'INR',
           60000,
           'razorpay',
+          'test',
           'pending'
         )
       `;

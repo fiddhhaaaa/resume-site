@@ -235,12 +235,13 @@ export async function GET(req: Request) {
         now() - interval '2 days'
     `;
 
-    // 4. Remove expired unpaid prepaid orders.
+    // 4. Remove expired internal development orders.
     //
     // Never automatically delete:
     //
     // - Pay-after orders
     // - Orders linked to service requests
+    // - All Razorpay and Stripe orders
     // - Orders with external payment references
     // - Orders with recorded payments
     // - Privacy-deleted financial records
@@ -253,6 +254,10 @@ export async function GET(req: Request) {
       delete from public.orders o
 
       where o.status = 'pending'
+
+        and o.provider = 'dev'
+
+        and o.payment_mode = 'dev'
 
         and o.payment_option = 'prepaid'
 
@@ -307,7 +312,7 @@ export async function GET(req: Request) {
 
         and paid_at is null
 
-        and provider_order_id is not null
+        and provider in ('razorpay', 'stripe')
 
         and created_at <
           now() -

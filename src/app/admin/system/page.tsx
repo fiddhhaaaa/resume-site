@@ -123,13 +123,13 @@ async function SystemContent() {
         <section className="premium-card p-6">
 
           <h2 className="text-lg font-bold text-zinc-900">
-            Database connectivity
+            Application database connectivity
           </h2>
 
           <div className="mt-4">
 
             <StatusRow
-              label="Database connection"
+              label="Application database connection"
               available={
                 data.database.status ===
                 "connected"
@@ -154,6 +154,64 @@ async function SystemContent() {
             Query duration includes connection
             initialization when necessary.
             It is not resume analysis latency.
+          </p>
+
+        </section>
+
+        <section className="premium-card p-6">
+
+          <h2 className="text-lg font-bold text-zinc-900">
+            Occupational knowledge database
+          </h2>
+
+          <div className="mt-4">
+            <StatusRow
+              label="Knowledge database connection"
+              available={
+                data.knowledgeDatabase.status === "connected"
+              }
+              positive="Connected"
+            />
+
+            <ValueRow
+              label="Health query duration"
+              value={
+                data.knowledgeDatabase.queryDurationMs === null
+                  ? "Unavailable"
+                  : String(
+                      data.knowledgeDatabase.queryDurationMs
+                    ) + " ms"
+              }
+            />
+
+            <ValueRow
+              label="Expected knowledge tables"
+              value={
+                data.knowledgeDatabase.status === "connected"
+                  ? String(data.knowledgeDatabase.availableTables)
+                    + " / "
+                    + String(data.knowledgeDatabase.expectedTables)
+                  : "Unavailable"
+              }
+            />
+
+            <StatusRow
+              label="Knowledge table read privileges"
+              available={data.knowledgeDatabase.readable}
+            />
+
+            <StatusRow
+              label="Default read-only transactions"
+              available={data.knowledgeDatabase.readOnly}
+              positive="Enabled"
+              negative="Not verified"
+            />
+          </div>
+
+          <p className="mt-4 text-xs text-zinc-500">
+            Checks connectivity, table availability
+            and configured access. Does not establish
+            data completeness or full write isolation.
           </p>
 
         </section>
@@ -268,9 +326,18 @@ async function SystemContent() {
             />
 
             <StatusRow
-              label="Database URL"
+              label="Application database URL"
               available={
                 data.configuration.databaseUrl
+              }
+              positive="Configured"
+              negative="Missing"
+            />
+
+            <StatusRow
+              label="Knowledge database URL"
+              available={
+                data.configuration.knowledgeDatabaseUrl
               }
               positive="Configured"
               negative="Missing"
@@ -335,6 +402,24 @@ async function SystemContent() {
               value={
                 String(
                   data.retention.emailedReportDays
+                ) + " days"
+              }
+            />
+
+            <ValueRow
+              label="WhatsApp reports"
+              value={
+                String(
+                  data.retention.whatsappReportDays
+                ) + " days"
+              }
+            />
+
+            <ValueRow
+              label="Unpaid order review threshold"
+              value={
+                String(
+                  data.retention.unpaidOrderDays
                 ) + " days"
               }
             />

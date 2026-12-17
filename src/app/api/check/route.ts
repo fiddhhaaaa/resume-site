@@ -127,7 +127,7 @@ function shortMessage(message: string): string {
 }
 
 export async function POST(req: Request) {
-  if (!(await allow(req, "check", 20, 3600))) {
+  if (!(await allow(req, "check", 20, 3600, { failClosed: true }))) {
     return NextResponse.json(
       {
         error:

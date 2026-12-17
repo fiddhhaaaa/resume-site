@@ -1,6 +1,6 @@
 import "server-only";
 
-import { db } from "@/lib/db";
+import { db, knowledgeDb } from "@/lib/db";
 
 import {
   SCORING_ENGINE_VERSION,
@@ -19,7 +19,33 @@ type DatabaseState = {
   scoringCacheReports: boolean;
 };
 
+const KNOWLEDGE_TABLES = [
+  "sources",
+  "occupations",
+  "occupation_aliases",
+  "skills",
+  "skill_aliases",
+  "groups",
+  "occupation_skills",
+  "tasks",
+  "ratings",
+  "hierarchy",
+  "market_overrides",
+  "occupation_mappings",
+] as const;
+
+type KnowledgeDatabaseState = {
+  status: "connected" | "unavailable";
+  queryDurationMs: number | null;
+  availableTables: number;
+  expectedTables: number;
+  readable: boolean;
+  readOnly: boolean;
+};
+
 export type AdminSystemStatus = {
+  knowledgeDatabase: KnowledgeDatabaseState;
+
   database: {
     status: "connected" | "unavailable";
     queryDurationMs: number | null;
@@ -36,6 +62,7 @@ export type AdminSystemStatus = {
     adminCredentials: boolean;
     siteUrl: boolean;
     databaseUrl: boolean;
+    knowledgeDatabaseUrl: boolean;
     cronSecret: boolean;
     rateSalt: boolean;
     turnstileSecret: boolean;
@@ -44,12 +71,93 @@ export type AdminSystemStatus = {
   retention: {
     unclaimedReportDays: number;
     emailedReportDays: number;
+    whatsappReportDays: number;
+    unpaidOrderDays: number;
     filesAfterDeliveryDays: number;
     scoringCacheHours: number;
   };
 
   checkedAt: string;
 };
+
+async function getKnowledgeDatabaseStatus():
+  Promise<KnowledgeDatabaseState> {
+  const startedAt = performance.now();
+
+  try {
+    const sql = knowledgeDb();
+
+    const rows = await sql<{
+      available: number;
+      readable: number;
+      readOnly: boolean;
+    }[]>`
+      SELECT
+        count(*)::int AS available,
+
+        count(*) FILTER (
+          WHERE has_table_privilege(
+            current_user,
+            c.oid,
+            'SELECT'
+          )
+          AND has_schema_privilege(
+            current_user,
+            n.oid,
+            'USAGE'
+          )
+        )::int AS readable,
+
+        (
+          current_setting(
+            'default_transaction_read_only'
+          ) = 'on'
+        ) AS "readOnly"
+
+      FROM pg_catalog.pg_class c
+
+      JOIN pg_catalog.pg_namespace n
+        ON n.oid = c.relnamespace
+
+      WHERE n.nspname = 'knowledge'
+        AND c.relkind IN ('r', 'p')
+        AND c.relname::text = ANY(
+          ${[...KNOWLEDGE_TABLES]}::text[]
+        )
+    `;
+
+    if (!rows[0]) {
+      throw new Error("Knowledge status unavailable.");
+    }
+
+    const row = rows[0];
+
+    return {
+      status: "connected",
+      queryDurationMs: Math.round(
+        performance.now() - startedAt
+      ),
+      availableTables: row.available,
+      expectedTables: KNOWLEDGE_TABLES.length,
+      readable:
+        row.readable === KNOWLEDGE_TABLES.length,
+      readOnly: row.readOnly,
+    };
+  } catch {
+    console.error(
+      "Admin knowledge database health check failed."
+    );
+
+    return {
+      status: "unavailable",
+      queryDurationMs: null,
+      availableTables: 0,
+      expectedTables: KNOWLEDGE_TABLES.length,
+      readable: false,
+      readOnly: false,
+    };
+  }
+}
 
 export async function getAdminSystemStatus():
   Promise<AdminSystemStatus> {
@@ -126,6 +234,9 @@ export async function getAdminSystemStatus():
   return {
     database,
 
+    knowledgeDatabase:
+      await getKnowledgeDatabaseStatus(),
+
     engines: {
       scoring: SCORING_ENGINE_VERSION,
 
@@ -150,6 +261,10 @@ export async function getAdminSystemStatus():
         process.env.DATABASE_URL
       ),
 
+      knowledgeDatabaseUrl: Boolean(
+        process.env.KNOWLEDGE_DATABASE_URL
+      ),
+
       cronSecret: Boolean(
         process.env.CRON_SECRET
       ),
@@ -169,6 +284,12 @@ export async function getAdminSystemStatus():
 
       emailedReportDays:
         RETENTION.emailedReportDays,
+
+      whatsappReportDays:
+        RETENTION.whatsappReportDays,
+
+      unpaidOrderDays:
+        RETENTION.unpaidOrderDays,
 
       filesAfterDeliveryDays:
         RETENTION.filesAfterDeliveryDays,
