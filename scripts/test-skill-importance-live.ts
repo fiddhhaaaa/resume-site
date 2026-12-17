@@ -51,7 +51,7 @@ function assertDevelopmentDatabase(): void {
 
   assert.equal(
     new URL(url).hostname,
-    "ep-lingering-unit-bbs5kwi8-pooler.c-15.us-east-1.aws.neon.tech",
+    "ep-odd-dew-bdalitxu-pooler.c-8.us-east-2.aws.neon.tech",
     "Live tests must use the development database."
   );
 }

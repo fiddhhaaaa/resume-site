@@ -91,7 +91,7 @@ function assertDevelopmentDatabase(): void {
     new URL(databaseUrl).hostname;
 
   const expected =
-    "ep-lingering-unit-bbs5kwi8-pooler.c-15.us-east-1.aws.neon.tech";
+    "ep-odd-dew-bdalitxu-pooler.c-8.us-east-2.aws.neon.tech";
 
   if (hostname !== expected) {
     throw new Error(

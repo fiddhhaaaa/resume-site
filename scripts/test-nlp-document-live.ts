@@ -13,7 +13,7 @@ import type {
 } from "@/lib/nlp";
 
 const DEVELOPMENT_HOST =
-  "ep-lingering-unit-bbs5kwi8-pooler.c-15.us-east-1.aws.neon.tech";
+  "ep-odd-dew-bdalitxu-pooler.c-8.us-east-2.aws.neon.tech";
 
 let passed = 0;
 let failed = 0;
