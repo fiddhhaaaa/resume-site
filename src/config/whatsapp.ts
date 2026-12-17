@@ -1,23 +1,37 @@
-// WhatsApp Business configuration.
-//
-// A single WhatsApp Business number is used
-// for both India and UAE customers.
-//
-// This configuration must only be used
-// on the server.
 
 import "server-only";
 
-export function getWhatsAppNumber(): string {
-  const number = process.env.WHATSAPP_NUMBER?.trim();
+import type { CountryCode } from "@/config/prices";
 
-  if (!number) {
-    throw new Error("WHATSAPP_NUMBER is not configured");
+// Country-specific WhatsApp Business configuration.
+// Server-side use only.
+
+export function getWhatsAppNumber(
+  country: CountryCode
+): string {
+  if (country !== "IN" && country !== "AE") {
+    throw new Error("Invalid WhatsApp country");
   }
 
-  if (!/^[1-9][0-9]{7,14}$/.test(number)) {
+  const variable =
+    country === "IN"
+      ? "WHATSAPP_NUMBER_IN"
+      : "WHATSAPP_NUMBER_AE";
+
+  const number = process.env[variable]?.trim();
+
+  if (!number) {
+    throw new Error(`${variable} is not configured`);
+  }
+
+  const valid =
+    country === "IN"
+      ? /^91[6-9][0-9]{9}$/.test(number)
+      : /^971[1-9][0-9]{7}$/.test(number);
+
+  if (!valid) {
     throw new Error(
-      "WHATSAPP_NUMBER must contain a valid international number using digits only"
+      `${variable} must contain a valid country-specific international phone number using digits only`
     );
   }
 

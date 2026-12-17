@@ -818,19 +818,9 @@ export default function ResultsView({
             </div>
           )}
 
-          {preview && (
-            <div className="mt-4 flex items-center justify-center gap-2 rounded-lg bg-lavender px-3 py-3">
-
-              <Icon
-                name="lock"
-                className="h-4 w-4 shrink-0 text-primary"
-              />
-
-              <p className="text-center text-xs font-medium leading-relaxed text-primary">
-                Unlock your complete analysis
-                with the free WhatsApp report.
-              </p>
-
+          {preview && afterScore && (
+            <div className="mt-4 min-w-0">
+              {afterScore}
             </div>
           )}
 
@@ -840,7 +830,7 @@ export default function ResultsView({
 
       {/* WHATSAPP REPORT REQUEST */}
 
-      {afterScore && (
+      {!preview && afterScore && (
         <div className="mt-6">
           {afterScore}
         </div>

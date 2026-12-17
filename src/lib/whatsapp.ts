@@ -7,6 +7,7 @@ import { formatPrice } from "@/lib/pricing";
 
 type ReportMessageInput = {
   publicReference: string;
+  country: CountryCode;
 };
 
 type ServiceMessageInput = {
@@ -27,13 +28,14 @@ function validateReference(
   }
 }
 
-// Generate a free WhatsApp click-to-chat link.
+// Generate a country-specific WhatsApp link.
 // The customer must manually send the message.
 
 export function createWhatsAppLink(
-  message: string
+  message: string,
+  country: CountryCode
 ): string {
-  const number = getWhatsAppNumber();
+  const number = getWhatsAppNumber(country);
 
   const text = message.trim();
 
@@ -64,7 +66,10 @@ export function createReportWhatsAppLink(
     `Report ID: ${input.publicReference}`,
   ].join("\n");
 
-  return createWhatsAppLink(message);
+  return createWhatsAppLink(
+    message,
+    input.country
+  );
 }
 
 // Pay-after professional resume enquiry.
@@ -98,5 +103,8 @@ export function createServiceWhatsAppLink(
     `Request ID: ${input.publicReference}`,
   ].join("\n");
 
-  return createWhatsAppLink(message);
+  return createWhatsAppLink(
+    message,
+    input.country
+  );
 }

@@ -1,3 +1,4 @@
+
 import { NextResponse } from "next/server";
 
 import { db } from "@/lib/db";
@@ -18,6 +19,10 @@ const MAX_BODY_BYTES = 4096;
 type ReportRow = {
   id: string;
   public_reference: string;
+};
+
+type ExistingRequestRow = {
+  billing_country: CountryCode | null;
 };
 
 function fail(
@@ -114,6 +119,7 @@ export async function POST(req: Request) {
         string,
         unknown
       >;
+
     } catch {
       return fail(
         "Invalid request.",
@@ -133,29 +139,21 @@ export async function POST(req: Request) {
       );
     }
 
-    // Billing country is independent
-    // of the selected target job market.
-
-    let billingCountry: CountryCode | null =
-      null;
+    // Billing country is independent of
+    // the selected target job market.
 
     if (
-      body.billingCountry !== undefined &&
-      body.billingCountry !== null
+      body.billingCountry !== "IN" &&
+      body.billingCountry !== "AE"
     ) {
-      if (
-        body.billingCountry !== "IN" &&
-        body.billingCountry !== "AE"
-      ) {
-        return fail(
-          "Invalid billing country.",
-          400
-        );
-      }
-
-      billingCountry =
-        body.billingCountry;
+      return fail(
+        "Please select India or UAE before requesting your report.",
+        400
+      );
     }
+
+    const billingCountry: CountryCode =
+      body.billingCountry;
 
     // Verify Cloudflare Turnstile.
 
@@ -175,11 +173,8 @@ export async function POST(req: Request) {
 
     const response = await sql.begin(
       async (tx) => {
-        // Find the report using its private
-        // claim ID, not its public reference.
-        //
-        // Lock the report during the transaction
-        // to prevent conflicting updates.
+        // Lock the report to prevent
+        // conflicting request updates.
 
         const reports = await tx<
           ReportRow[]
@@ -199,19 +194,45 @@ export async function POST(req: Request) {
           return null;
         }
 
-        // Validate WhatsApp configuration
-        // before saving the request.
+        // Preserve the country associated
+        // with an existing report request.
+
+        const existingRequests = await tx<
+          ExistingRequestRow[]
+        >`
+          SELECT billing_country
+          FROM public.report_requests
+          WHERE report_id = ${report.id}
+          FOR UPDATE
+        `;
+
+        const existingCountry =
+          existingRequests[0]?.billing_country;
+
+        const routingCountry =
+          existingCountry ?? billingCountry;
+
+        if (
+          routingCountry !== "IN" &&
+          routingCountry !== "AE"
+        ) {
+          throw new Error(
+            "Invalid report routing country."
+          );
+        }
+
+        // Validate country-specific WhatsApp
+        // configuration before saving.
 
         const whatsappUrl =
           createReportWhatsAppLink({
             publicReference:
               report.public_reference,
+            country: routingCountry,
           });
 
         // Save one request per ATS report.
-        //
-        // Repeated attempts update the existing
-        // request without resetting its status.
+        // Repeated attempts preserve its status.
 
         await tx`
           INSERT INTO public.report_requests (
@@ -225,7 +246,7 @@ export async function POST(req: Request) {
           )
           VALUES (
             ${report.id},
-            ${billingCountry},
+            ${routingCountry},
             'requested',
             1,
             now(),
@@ -245,11 +266,8 @@ export async function POST(req: Request) {
         `;
 
         // Extend retention from the first
-        // report request, without shortening
-        // an existing expiration date.
-        //
-        // Repeated clicks must not indefinitely
-        // extend the report's retention period.
+        // report request without shortening
+        // the existing expiration date.
 
         await tx`
           UPDATE public.reports AS r
@@ -279,11 +297,7 @@ export async function POST(req: Request) {
       );
     }
 
-    // Return only the public reference
-    // and WhatsApp URL.
-    //
-    // Never return the private report token
-    // or complete ATS report.
+    // Return public information only.
 
     return NextResponse.json(
       {
@@ -299,6 +313,7 @@ export async function POST(req: Request) {
         },
       }
     );
+
   } catch {
     console.error(
       "WhatsApp report request failed."

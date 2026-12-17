@@ -12,13 +12,6 @@ type ReportRequestResponse = {
   error?: string;
 };
 
-const FEATURES = [
-  "Detailed ATS analysis",
-  "Personalized resume recommendations",
-  "Keyword and content improvements",
-  "Actionable suggestions to improve your score",
-];
-
 function getBillingCountry(): "IN" | "AE" | null {
   const cookie = document.cookie
     .split(";")
@@ -73,24 +66,6 @@ function WhatsAppIcon({
       aria-hidden="true"
     >
       <path d="M12.04 2a9.84 9.84 0 0 0-8.53 14.74L2 22l5.39-1.42A9.98 9.98 0 1 0 12.04 2Zm0 18.08a8.12 8.12 0 0 1-4.14-1.13l-.3-.18-3.2.84.85-3.12-.2-.32a8.15 8.15 0 1 1 6.99 3.91Zm4.47-6.1c-.25-.12-1.45-.71-1.67-.79-.23-.08-.39-.12-.55.12-.16.25-.63.79-.77.95-.14.17-.28.19-.53.06-.24-.12-1.03-.38-1.97-1.22-.73-.65-1.22-1.46-1.36-1.71-.14-.24-.02-.38.11-.5.11-.11.24-.29.36-.43.13-.14.17-.25.25-.41.08-.17.04-.31-.02-.43-.06-.12-.55-1.33-.76-1.82-.2-.48-.4-.41-.55-.42h-.47c-.16 0-.43.06-.65.31-.23.24-.86.84-.86 2.05s.88 2.38 1 2.54c.12.17 1.74 2.66 4.21 3.73.59.25 1.05.4 1.41.51.59.19 1.12.16 1.55.1.47-.07 1.45-.59 1.65-1.16.2-.58.2-1.07.14-1.17-.06-.1-.22-.16-.47-.29Z" />
-    </svg>
-  );
-}
-
-function CheckIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="h-5 w-5 shrink-0 text-emerald-600"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="9" />
-      <path d="m8 12 3 3 5-6" />
     </svg>
   );
 }
@@ -228,14 +203,9 @@ export default function WhatsAppReportGate({
 
   return (
     <section
-      className="premium-card relative mt-8 overflow-hidden p-6 sm:p-8"
+      className="relative min-w-0"
       aria-labelledby="whatsapp-report-heading"
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-emerald-100/60 blur-3xl"
-      />
-
       <div className="relative">
 
         {status === "ready" ? (
@@ -291,83 +261,20 @@ export default function WhatsAppReportGate({
         ) : (
           <>
 
-            <div className="flex items-start gap-4">
-
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="h-6 w-6"
-                  aria-hidden="true"
-                >
-                  <rect
-                    x="5"
-                    y="10"
-                    width="14"
-                    height="11"
-                    rx="2"
-                  />
-                  <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
-                </svg>
-
-              </div>
-
-              <div className="min-w-0">
-
-                <p className="text-xs font-bold uppercase tracking-wider text-emerald-600">
-                  Free complete report
-                </p>
-
-                <h2
-                  id="whatsapp-report-heading"
-                  className="mt-2 text-xl font-bold tracking-tight text-zinc-900 sm:text-2xl"
-                >
-                  Unlock your complete ATS report
-                </h2>
-
-                <p className="mt-2 text-sm leading-relaxed text-zinc-500">
-                  Discover what is holding your
-                  resume back and how to improve it.
-                </p>
-
-              </div>
-
-            </div>
-
-            <div className="mt-6 rounded-2xl border border-zinc-100 bg-zinc-50/80 p-4 sm:p-5">
-
-              <p className="text-sm font-semibold text-zinc-800">
-                Your complete report includes:
-              </p>
-
-              <ul className="mt-4 space-y-3">
-
-                {FEATURES.map((feature) => (
-                  <li
-                    key={feature}
-                    className="flex items-start gap-3 text-sm leading-relaxed text-zinc-600"
-                  >
-                    <CheckIcon />
-                    <span>{feature}</span>
-                  </li>
-                ))}
-
-              </ul>
-
-            </div>
+            <h2
+              id="whatsapp-report-heading"
+              className="sr-only"
+            >
+              Get your complete resume report
+            </h2>
 
             <form
               onSubmit={submit}
-              className="mt-6"
+              className="min-w-0"
             >
 
               {needsCheck && (
-                <div className="mb-4 flex justify-center">
+                <div className="mb-3 flex min-w-0 justify-center">
 
                   <Turnstile
                     onToken={setToken}
@@ -392,7 +299,7 @@ export default function WhatsAppReportGate({
                   sending ||
                   (needsCheck && !token)
                 }
-                className="flex w-full items-center justify-center gap-3 rounded-xl bg-[#128C7E] px-5 py-4 text-center text-sm font-bold text-white shadow-sm transition hover:bg-[#08776B] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-600 sm:text-base"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#128C7E] px-3 py-3.5 text-center text-sm font-bold text-white shadow-sm transition hover:bg-[#08776B] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-600"
               >
 
                 {sending ? (
@@ -423,7 +330,7 @@ export default function WhatsAppReportGate({
                 </p>
               )}
 
-              <p className="mt-4 text-center text-sm text-zinc-600">
+              <p className="mt-3 text-center text-xs text-zinc-600">
                 Receive your complete report
                 through WhatsApp.
               </p>
@@ -451,26 +358,6 @@ export default function WhatsAppReportGate({
 
           </>
         )}
-
-        <div className="mt-6 border-t border-zinc-200 pt-5 text-center">
-
-          <p className="text-sm text-zinc-500">
-            Want a professionally written ATS resume?
-          </p>
-
-          <Link
-            href="/pricing"
-            className="mt-2 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"
-          >
-            Explore Resume Writing Services
-
-            <span aria-hidden="true">
-              &rarr;
-            </span>
-
-          </Link>
-
-        </div>
 
       </div>
 
