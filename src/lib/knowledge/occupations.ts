@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { knowledgeDb } from "@/lib/db";
 
 import {
   KNOWLEDGE_CONFIG,
@@ -37,7 +37,7 @@ export async function findOccupations(
   );
 
   const sourceId = options.sourceId ?? null;
-  const sql = db();
+  const sql = knowledgeDb();
 
   return sql<OccupationMatch[]>`
     WITH candidates AS (
@@ -126,7 +126,7 @@ export async function getOccupation(
     return null;
   }
 
-  const sql = db();
+  const sql = knowledgeDb();
 
   const rows = await sql<OccupationRecord[]>`
     SELECT
@@ -154,7 +154,7 @@ export async function getOccupation(
 export async function getOccupationTasks(
   occupationId: string
 ): Promise<OccupationalTask[]> {
-  const sql = db();
+  const sql = knowledgeDb();
 
   const limit =
     KNOWLEDGE_CONFIG.lookup
@@ -190,7 +190,7 @@ export async function getOccupationTasks(
 export async function getOccupationRatings(
   occupationId: string
 ): Promise<OccupationalRating[]> {
-  const sql = db();
+  const sql = knowledgeDb();
 
   const limit =
     KNOWLEDGE_CONFIG.lookup

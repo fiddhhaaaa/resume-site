@@ -4,7 +4,7 @@ import { performance } from "node:perf_hooks";
 import { createHash } from "node:crypto";
 import path from "node:path";
 
-import { db } from "@/lib/db";
+import { db, knowledgeDb } from "@/lib/db";
 import { extractResumeText } from "@/lib/parsers";
 import { preprocessResume } from "@/lib/preprocessing";
 
@@ -551,7 +551,30 @@ async function main(): Promise<void> {
 
   verifyDevelopmentDatabase();
 
+
+  const knowledgeUrl = process.env.KNOWLEDGE_DATABASE_URL;
+
+  if (!knowledgeUrl) {
+    throw new Error("KNOWLEDGE_DATABASE_URL is missing.");
+  }
+
+  const knowledgeConnection = new URL(knowledgeUrl);
+
+  if (
+    ![
+      "ep-old-cherry-awbuaujs.c-12.us-east-1.aws.neon.tech",
+      "ep-old-cherry-awbuaujs-pooler.c-12.us-east-1.aws.neon.tech",
+    ].includes(knowledgeConnection.hostname) ||
+    knowledgeConnection.username !== "knowledge_app" ||
+    knowledgeConnection.pathname !== "/neondb"
+  ) {
+    throw new Error(
+      "Refusing to use an unexpected knowledge database."
+    );
+  }
+
   const sql = db();
+  const knowledgeSql = knowledgeDb();
 
   try {
     const connectionStart =
@@ -634,7 +657,10 @@ async function main(): Promise<void> {
       "Status: SUCCESS"
     );
   } finally {
-    await sql.end();
+    await Promise.all([
+      sql.end(),
+      knowledgeSql.end(),
+    ]);
   }
 }
 

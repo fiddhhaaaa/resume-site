@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { knowledgeDb } from "@/lib/db";
 
 import {
   ROLE_DETECTION_CONFIG,
@@ -41,7 +41,7 @@ export async function findOccupationsBatch(
   const sourceId =
     options.sourceId ?? null;
 
-  const sql = db();
+  const sql = knowledgeDb();
 
   const rows = await sql<BatchRow[]>`
     WITH candidates AS (

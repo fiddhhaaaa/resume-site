@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { knowledgeDb } from "@/lib/db";
 
 import {
   KNOWLEDGE_CONFIG,
@@ -52,7 +52,7 @@ export async function findSkillsBatch(
 
   const sourceId = options.sourceId ?? null;
 
-  const sql = db();
+  const sql = knowledgeDb();
 
   type BatchRow = SkillMatch & {
     normalized_term: string;
@@ -194,7 +194,7 @@ export async function getSkill(
     return null;
   }
 
-  const sql = db();
+  const sql = knowledgeDb();
 
   const rows = await sql<SkillRecord[]>`
     SELECT
@@ -222,7 +222,7 @@ export async function getSkill(
 export async function getOccupationSkills(
   occupationId: string
 ): Promise<OccupationalSkill[]> {
-  const sql = db();
+  const sql = knowledgeDb();
 
   const limit =
     KNOWLEDGE_CONFIG.lookup

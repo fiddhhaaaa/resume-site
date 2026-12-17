@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { knowledgeDb } from "@/lib/db";
 
 import {
   KNOWLEDGE_CONFIG,
@@ -34,7 +34,7 @@ export async function getMarketOverrides(
     );
   }
 
-  const sql = db();
+  const sql = knowledgeDb();
 
   return sql<MarketOverride[]>`
     SELECT

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 
-import { db } from "@/lib/db";
+import { knowledgeDb } from "@/lib/db";
 
 import {
   analyzeResumeSection,
@@ -91,7 +91,29 @@ async function verifySQLContext(
 async function main(): Promise<void> {
   verifyDevelopmentDatabase();
 
-  const sql = db();
+
+  const knowledgeUrl = process.env.KNOWLEDGE_DATABASE_URL;
+
+  if (!knowledgeUrl) {
+    throw new Error("KNOWLEDGE_DATABASE_URL is missing.");
+  }
+
+  const knowledgeConnection = new URL(knowledgeUrl);
+
+  if (
+    ![
+      "ep-old-cherry-awbuaujs.c-12.us-east-1.aws.neon.tech",
+      "ep-old-cherry-awbuaujs-pooler.c-12.us-east-1.aws.neon.tech",
+    ].includes(knowledgeConnection.hostname) ||
+    knowledgeConnection.username !== "knowledge_app" ||
+    knowledgeConnection.pathname !== "/neondb"
+  ) {
+    throw new Error(
+      "Refusing to use an unexpected knowledge database."
+    );
+  }
+
+  const sql = knowledgeDb();
 
   console.log(
     "\nPOSTING GLOBAL - LIVE NLP CONTEXT TESTS\n"

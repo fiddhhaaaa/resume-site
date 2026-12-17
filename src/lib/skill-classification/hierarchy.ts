@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { knowledgeDb } from "@/lib/db";
 
 import {
   SKILL_CLASSIFICATION_CONFIG,
@@ -82,7 +82,7 @@ export async function getSkillHierarchyBatch(
     return [];
   }
 
-  const sql = db();
+  const sql = knowledgeDb();
 
   const maxDepth =
     CONFIG.limits.maximumHierarchyDepth;

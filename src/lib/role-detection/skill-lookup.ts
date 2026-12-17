@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { knowledgeDb } from "@/lib/db";
 
 import type {
   OccupationRecord,
@@ -63,7 +63,7 @@ export async function findOccupationsBySkills(
     };
   }
 
-  const sql = db();
+  const sql = knowledgeDb();
 
   const rows = await sql<LookupRow[]>`
     WITH source_counts AS (
