@@ -27,57 +27,96 @@ export type SavedOccupationalReport = {
   };
 };
 
+function safeErrorCode(error: unknown): string {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    typeof error.code === "string" &&
+    /^[A-Z0-9_]{1,40}$/.test(error.code)
+  ) {
+    return error.code;
+  }
+
+  return "UNKNOWN";
+}
+
 export async function scoreAndSaveOccupationalReport(
   input: ScoreInput
 ): Promise<SavedOccupationalReport> {
-  const automaticInput =
-    createAutomaticScoringInput(input);
+  const startedAt = Date.now();
 
-  // Complete occupational analysis before
-  // acquiring a report storage connection.
+  let stage = "prepare-input";
 
-  const result =
-    await runIntegratedScoring(
-      automaticInput
-    );
+  try {
+    const automaticInput =
+      createAutomaticScoringInput(input);
 
-  const sql = db();
+    stage = "occupational-scoring";
 
-  const claimId = randomToken();
-  const token = randomToken();
+    const result =
+      await runIntegratedScoring(
+        automaticInput
+      );
 
-  await sql`
-    INSERT INTO public.reports (
-      claim_id,
-      token,
+    console.info("Occupational scoring completed.", {
+      durationMs: Date.now() - startedAt,
+    });
+
+    stage = "database-connection";
+
+    const sql = db();
+
+    const claimId = randomToken();
+    const token = randomToken();
+
+    stage = "report-insertion";
+
+    await sql`
+      INSERT INTO public.reports (
+        claim_id,
+        token,
+        result,
+        meta,
+        expires_at
+      )
+      VALUES (
+        ${claimId},
+        ${token},
+        ${sql.json(
+          result as unknown as postgres.JSONValue
+        )},
+        ${sql.json({
+          applyingTo: automaticInput.applyingTo,
+          level: automaticInput.level,
+          role: null,
+        })},
+        now() +
+          ${RETENTION.unclaimedReportDays}
+          * interval '1 day'
+      )
+    `;
+
+    console.info("Occupational report saved.", {
+      durationMs: Date.now() - startedAt,
+    });
+
+    return {
+      claimId,
       result,
-      meta,
-      expires_at
-    )
-    VALUES (
-      ${claimId},
-      ${token},
-      ${sql.json(
-        result as unknown as postgres.JSONValue
-      )},
-      ${sql.json({
-        applyingTo: automaticInput.applyingTo,
-        level: automaticInput.level,
-        role: null,
-      })},
-      now() +
-        ${RETENTION.unclaimedReportDays}
-        * interval '1 day'
-    )
-  `;
 
-  return {
-    claimId,
-    result,
+      cache: {
+        quality: "bypassed",
+        relevance: "bypassed",
+      },
+    };
+  } catch (error) {
+    console.error("Occupational report failed.", {
+      stage,
+      code: safeErrorCode(error),
+      durationMs: Date.now() - startedAt,
+    });
 
-    cache: {
-      quality: "bypassed",
-      relevance: "bypassed",
-    },
-  };
+    throw error;
+  }
 }
