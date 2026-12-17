@@ -28,11 +28,11 @@ export function getWhatsAppNumber(
     /^91[6-9][0-9]{9}$/.test(number);
 
   const validUAENumber =
-    /^971[1-9][0-9]{7}$/.test(number);
+    /^9715[024568][0-9]{7}$/.test(number);
 
   if (!validIndianNumber && !validUAENumber) {
     throw new Error(
-      `${variable} must contain a valid Indian or UAE international phone number using digits only`
+      `${variable} must contain a valid Indian or UAE international mobile number using digits only`
     );
   }
 
