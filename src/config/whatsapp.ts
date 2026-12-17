@@ -1,9 +1,9 @@
-
 import "server-only";
 
 import type { CountryCode } from "@/config/prices";
 
-// Country-specific WhatsApp Business configuration.
+// Market-specific WhatsApp Business configuration.
+// Both markets may use the same business number.
 // Server-side use only.
 
 export function getWhatsAppNumber(
@@ -24,14 +24,15 @@ export function getWhatsAppNumber(
     throw new Error(`${variable} is not configured`);
   }
 
-  const valid =
-    country === "IN"
-      ? /^91[6-9][0-9]{9}$/.test(number)
-      : /^971[1-9][0-9]{7}$/.test(number);
+  const validIndianNumber =
+    /^91[6-9][0-9]{9}$/.test(number);
 
-  if (!valid) {
+  const validUAENumber =
+    /^971[1-9][0-9]{7}$/.test(number);
+
+  if (!validIndianNumber && !validUAENumber) {
     throw new Error(
-      `${variable} must contain a valid country-specific international phone number using digits only`
+      `${variable} must contain a valid Indian or UAE international phone number using digits only`
     );
   }
 
