@@ -14,10 +14,23 @@ import {
   checkAdminFailure,
 } from "@/lib/admin-rate-limit";
 
+function isPrivatePage(
+  pathname: string
+): boolean {
+  return (
+    pathname === "/order" ||
+    pathname.startsWith("/order/") ||
+    pathname === "/report" ||
+    pathname.startsWith("/report/")
+  );
+}
+
 export async function proxy(
   req: NextRequest
 ) {
   const { pathname } = req.nextUrl;
+
+  // Preserve administrator authentication.
 
   if (isAdminPath(pathname)) {
     const authorization =
@@ -79,10 +92,29 @@ export async function proxy(
     return response;
   }
 
-  // Preserve existing country detection.
-
   const response =
     NextResponse.next();
+
+  // Prevent indexing of private customer pages.
+
+  if (isPrivatePage(pathname)) {
+    response.headers.set(
+      "X-Robots-Tag",
+      "noindex, nofollow, noarchive"
+    );
+
+    response.headers.set(
+      "Cache-Control",
+      "private, no-store, max-age=0"
+    );
+
+    response.headers.set(
+      "Referrer-Policy",
+      "no-referrer"
+    );
+  }
+
+  // Preserve existing country detection.
 
   if (req.cookies.get("country")) {
     return response;
@@ -114,6 +146,6 @@ export async function proxy(
 export const config = {
   matcher: [
     "/api/admin/:path*",
-    "/((?!_next|api|favicon.ico).*)",
+    "/((?!_next|api|favicon.ico|robots\\.txt|sitemap\\.xml).*)",
   ],
 };
