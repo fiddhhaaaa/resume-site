@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import AdminStripeDiagnostics from "@/components/AdminStripeDiagnostics";
+import AdminRazorpayDiagnostics from "@/components/AdminRazorpayDiagnostics";
 import type { Metadata } from "next";
 
 import { assertAdmin } from "@/lib/admin-guard";
@@ -122,6 +123,8 @@ async function SystemContent() {
       <div className="mt-8 grid gap-5 lg:grid-cols-2">
 
         <AdminStripeDiagnostics />
+
+        <AdminRazorpayDiagnostics />
 
         <section className="premium-card p-6">
 
