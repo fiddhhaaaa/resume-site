@@ -14,10 +14,9 @@ export type StripeSandboxConfig = {
   publishableKey: string | null;
 };
 
-export type StripeModeConfig =
-  StripeSandboxConfig & {
-    mode: PaymentMode;
-  };
+export type StripeModeConfig = StripeSandboxConfig & {
+  mode: PaymentMode;
+};
 
 // --------------------------------------------------
 // PAYMENT MODE PROTECTION
@@ -54,10 +53,10 @@ export function getStripeModeConfig(): StripeModeConfig {
       .NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
       ?.trim() || null;
 
-  const secretPrefix =
+  const secretPrefixes =
     mode === "live"
-      ? "sk_live_"
-      : "sk_test_";
+      ? ["sk_live_", "rk_live_"]
+      : ["sk_test_"];
 
   const publishablePrefix =
     mode === "live"
@@ -66,11 +65,16 @@ export function getStripeModeConfig(): StripeModeConfig {
 
   if (
     !secretKey ||
-    !secretKey.startsWith(secretPrefix) ||
-    secretKey.length <= secretPrefix.length
+    !secretPrefixes.some(
+      (prefix) =>
+        secretKey.startsWith(prefix) &&
+        secretKey.length > prefix.length
+    )
   ) {
     throw new Error(
-      mode === "test" ? "Stripe test secret key is not configured." : "Stripe live secret key is not configured."
+      mode === "test"
+        ? "Stripe test secret key is not configured."
+        : "Stripe live secret key is not configured."
     );
   }
 
@@ -85,7 +89,9 @@ export function getStripeModeConfig(): StripeModeConfig {
     )
   ) {
     throw new Error(
-      mode === "test" ? "Invalid Stripe test publishable key." : "Invalid Stripe live publishable key."
+      mode === "test"
+        ? "Invalid Stripe test publishable key."
+        : "Invalid Stripe live publishable key."
     );
   }
 
@@ -187,7 +193,16 @@ export function isStripePaymentIntentId(
     /^pi_[A-Za-z0-9]{1,256}$/.test(value)
   );
 }
+
+// --------------------------------------------------
+// MODE-AWARE STRIPE CLIENT
+// --------------------------------------------------
+
 export function getStripeModeClient(): Stripe {
   const config = getStripeModeConfig();
-  return new Stripe(config.secretKey, { timeout: 15000, maxNetworkRetries: 0 });
+
+  return new Stripe(config.secretKey, {
+    timeout: 15000,
+    maxNetworkRetries: 0,
+  });
 }
