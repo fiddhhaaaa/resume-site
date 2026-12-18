@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
+
 import {
   Inter,
   Plus_Jakarta_Sans,
   Geist_Mono,
 } from "next/font/google";
+
+import WebsiteVisitTracker from
+  "@/components/WebsiteVisitTracker";
+
 import "./globals.css";
 
 const inter = Inter({
@@ -25,10 +31,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://www.postingglobal.com"),
+  metadataBase: new URL(
+    "https://www.postingglobal.com"
+  ),
 
   title: {
-    default: "Free ATS Resume Checker | Posting Global",
+    default:
+      "Free ATS Resume Checker | Posting Global",
     template: "%s | Posting Global",
   },
 
@@ -52,9 +61,12 @@ export const metadata: Metadata = {
   applicationName: "Posting Global",
 
   openGraph: {
-    title: "Posting Global | Your Gateway to the Dream Job",
+    title:
+      "Posting Global | Your Gateway to the Dream Job",
+
     description:
       "Build a stronger resume with free ATS analysis, actionable insights, and professional resume writing services.",
+
     url: "https://www.postingglobal.com",
     siteName: "Posting Global",
     type: "website",
@@ -63,7 +75,10 @@ export const metadata: Metadata = {
 
   twitter: {
     card: "summary",
-    title: "Posting Global | Free ATS Resume Checker",
+
+    title:
+      "Posting Global | Free ATS Resume Checker",
+
     description:
       "Check your resume, improve your ATS score, and take the next step in your career.",
   },
@@ -74,14 +89,22 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: LayoutProps<"/">) {
   return (
     <html
       lang="en"
       className={`${inter.variable} ${jakarta.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
+
         {children}
+
+        <Suspense fallback={null}>
+          <WebsiteVisitTracker />
+        </Suspense>
+
       </body>
     </html>
   );

@@ -23,6 +23,7 @@ const SELECTION_FIELDS = [
   "reports",
   "reportRequests",
   "serviceRequests",
+  "manualPaidCustomers",
 ] as const;
 
 type SelectionField =
@@ -37,6 +38,7 @@ const RECORD_TYPES: Record<
   reports: "report",
   reportRequests: "report_request",
   serviceRequests: "service_request",
+  manualPaidCustomers: "manual_paid_customer",
 };
 
 // --------------------------------------------------
@@ -135,6 +137,7 @@ export function normalizePrivacySelection(
     reports: [],
     reportRequests: [],
     serviceRequests: [],
+    manualPaidCustomers: [],
   };
 
   let total = 0;
@@ -246,7 +249,8 @@ export function validatePrivacySelection(
     }
 
     const expectedAction =
-      record.type === "order"
+      (record.type === "order" ||
+       record.type === "manual_paid_customer")
         ? "anonymize"
         : "delete";
 

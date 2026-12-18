@@ -7,9 +7,6 @@ type RateLimitOptions = {
   failClosed?: boolean;
 };
 
-// Generate a hashed visitor identifier instead
-// of storing the original IP address.
-
 function visitorKey(req: Request): string {
   const forwarded = req.headers
     .get("x-forwarded-for")
@@ -26,9 +23,6 @@ function visitorKey(req: Request): string {
     .digest("hex")
     .slice(0, 32);
 }
-
-// true: request permitted.
-// false: rate limit exceeded or strict verification failed.
 
 export async function allow(
   req: Request,
@@ -54,12 +48,17 @@ export async function allow(
     const lockKey = `rate-limit:${kind}:${key}`;
 
     return await sql.begin(async (tx) => {
-      // Serialize rate-limit checks for the
-      // same visitor and request category.
+      await tx`
+        SET LOCAL lock_timeout = '5s'
+      `;
+
+      await tx`
+        SET LOCAL statement_timeout = '10s'
+      `;
 
       await tx`
         SELECT pg_advisory_xact_lock(
-          hashtextextended(${lockKey}, 0)
+          hashtextextended(${lockKey}::text, 0)
         )
       `;
 
@@ -69,7 +68,8 @@ export async function allow(
         WHERE kind = ${kind}
           AND key = ${key}
           AND at > now()
-            - ${windowSeconds} * interval '1 second'
+            - ${windowSeconds}::integer
+              * interval '1 second'
       `;
 
       const count = rows[0]?.n;
@@ -94,11 +94,27 @@ export async function allow(
 
       return true;
     });
-  } catch {
-    console.error("Rate limit verification failed.");
+  } catch (error) {
+    console.error(
+      "Rate limit verification failed."
+    );
 
-    // Preserve existing API behavior unless
-    // strict rate limiting is explicitly enabled.
+    if (process.env.NODE_ENV === "development") {
+      const diagnostic = error as {
+        code?: string;
+        name?: string;
+        constraint_name?: string;
+        table_name?: string;
+      };
+
+      console.error("Rate limit diagnostic:", {
+        kind,
+        code: diagnostic?.code,
+        errorType: diagnostic?.name,
+        constraint: diagnostic?.constraint_name,
+        table: diagnostic?.table_name,
+      });
+    }
 
     return options.failClosed !== true;
   }

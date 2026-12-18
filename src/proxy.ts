@@ -10,9 +10,17 @@ import {
   adminUnauthorized,
 } from "@/lib/admin-auth";
 
-import {
-  checkAdminFailure,
-} from "@/lib/admin-rate-limit";
+function applyAdminHeaders(
+  response: NextResponse
+): NextResponse {
+  for (const [name, value] of Object.entries(
+    adminResponseHeaders()
+  )) {
+    response.headers.set(name, value);
+  }
+
+  return response;
+}
 
 function isPrivatePage(
   pathname: string
@@ -30,72 +38,64 @@ export async function proxy(
 ) {
   const { pathname } = req.nextUrl;
 
-  // Preserve administrator authentication.
-
   if (isAdminPath(pathname)) {
-    const authorization =
-      req.headers.get("authorization");
+    const authorized = isAdminAuthorized(
+      req.headers.get("cookie")
+    );
 
-    if (
-      !isAdminAuthorized(authorization)
-    ) {
-      if (authorization !== null) {
-        const status =
-          await checkAdminFailure(req);
+    if (pathname === "/admin/login") {
+      if (authorized) {
+        const url = req.nextUrl.clone();
 
-        if (status === "limited") {
-          return new NextResponse(
-            "Too many login attempts. Please try again later.",
-            {
-              status: 429,
+        url.pathname = "/admin";
+        url.search = "";
 
-              headers: {
-                ...adminResponseHeaders(),
-
-                "Retry-After": "900",
-              },
-            }
-          );
-        }
-
-        if (status === "unavailable") {
-          return new NextResponse(
-            "Admin authentication temporarily unavailable.",
-            {
-              status: 503,
-
-              headers:
-                adminResponseHeaders(),
-            }
-          );
-        }
+        return applyAdminHeaders(
+          NextResponse.redirect(url)
+        );
       }
 
-      return adminUnauthorized();
-    }
-
-    const response =
-      NextResponse.next();
-
-    for (
-      const [name, value] of
-      Object.entries(
-        adminResponseHeaders()
-      )
-    ) {
-      response.headers.set(
-        name,
-        value
+      return applyAdminHeaders(
+        NextResponse.next()
       );
     }
 
-    return response;
+    if (
+      pathname === "/api/admin/login" &&
+      req.method === "POST"
+    ) {
+      return applyAdminHeaders(
+        NextResponse.next()
+      );
+    }
+
+    if (!authorized) {
+      if (
+        pathname === "/api/admin" ||
+        pathname.startsWith("/api/admin/") ||
+        !["GET", "HEAD"].includes(req.method)
+      ) {
+        return adminUnauthorized();
+      }
+
+      const url = req.nextUrl.clone();
+
+      url.pathname = "/admin/login";
+      url.search = "";
+
+      return applyAdminHeaders(
+        NextResponse.redirect(url)
+      );
+    }
+
+    return applyAdminHeaders(
+      NextResponse.next()
+    );
   }
 
-  const response =
-    NextResponse.next();
+  const response = NextResponse.next();
 
-  // Prevent indexing of private customer pages.
+  // Preserve private customer page protection.
 
   if (isPrivatePage(pathname)) {
     response.headers.set(
@@ -120,25 +120,17 @@ export async function proxy(
     return response;
   }
 
-  const detected =
-    req.headers.get(
-      "x-vercel-ip-country"
-    );
+  const detected = req.headers.get(
+    "x-vercel-ip-country"
+  );
 
   const country =
-    detected === "AE"
-      ? "AE"
-      : "IN";
+    detected === "AE" ? "AE" : "IN";
 
-  response.cookies.set(
-    "country",
-    country,
-    {
-      path: "/",
-      maxAge:
-        60 * 60 * 24 * 365,
-    }
-  );
+  response.cookies.set("country", country, {
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+  });
 
   return response;
 }

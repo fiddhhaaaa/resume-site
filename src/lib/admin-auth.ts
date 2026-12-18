@@ -3,6 +3,11 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 
+import {
+  readAdminSessionCookie,
+  verifyAdminSession,
+} from "@/lib/admin-session";
+
 function safeEqual(
   a: string,
   b: string
@@ -18,70 +23,44 @@ function safeEqual(
   return timingSafeEqual(first, second);
 }
 
-export function isAdminAuthorized(
-  authHeader: string | null
+export function verifyAdminCredentials(
+  username: string,
+  password: string
 ): boolean {
-  const user = process.env.ADMIN_USER;
-  const pass = process.env.ADMIN_PASSWORD;
-
-  if (!user || !pass) {
-    return false;
-  }
+  const expectedUser = process.env.ADMIN_USER;
+  const expectedPassword =
+    process.env.ADMIN_PASSWORD;
 
   if (
-    !authHeader ||
-    authHeader.length > 4096
+    !expectedUser ||
+    !expectedPassword ||
+    typeof username !== "string" ||
+    typeof password !== "string" ||
+    username.length > 256 ||
+    password.length > 1024
   ) {
     return false;
   }
 
-  const match =
-    /^Basic ([A-Za-z0-9+/]+={0,2})$/i.exec(
-      authHeader
-    );
+  const userOk = safeEqual(
+    username,
+    expectedUser
+  );
 
-  if (!match) {
-    return false;
-  }
-
-  let decoded: string;
-
-  try {
-    const binary = atob(match[1]);
-
-    const bytes = Uint8Array.from(
-      binary,
-      (character) =>
-        character.charCodeAt(0)
-    );
-
-    decoded = new TextDecoder(
-      "utf-8",
-      { fatal: true }
-    ).decode(bytes);
-  } catch {
-    return false;
-  }
-
-  const separator = decoded.indexOf(":");
-
-  if (separator === -1) {
-    return false;
-  }
-
-  const suppliedUser =
-    decoded.slice(0, separator);
-
-  const suppliedPassword =
-    decoded.slice(separator + 1);
-
-  const userOk =
-    safeEqual(suppliedUser, user);
-
-  const passwordOk =
-    safeEqual(suppliedPassword, pass);
+  const passwordOk = safeEqual(
+    password,
+    expectedPassword
+  );
 
   return userOk && passwordOk;
+}
+
+export function isAdminAuthorized(
+  cookieHeader: string | null
+): boolean {
+  return verifyAdminSession(
+    readAdminSessionCookie(cookieHeader)
+  );
 }
 
 export function adminResponseHeaders():
@@ -91,31 +70,24 @@ export function adminResponseHeaders():
       "private, no-store, max-age=0",
 
     "X-Robots-Tag":
-      "noindex, nofollow",
+      "noindex, nofollow, noarchive",
 
     "Referrer-Policy":
       "no-referrer",
 
     "X-Content-Type-Options":
       "nosniff",
+
+    "X-Frame-Options":
+      "DENY",
   };
 }
 
-export function adminUnauthorized():
-  Response {
-  return new Response(
-    "Unauthorized",
-    {
-      status: 401,
-
-      headers: {
-        ...adminResponseHeaders(),
-
-        "WWW-Authenticate":
-          'Basic realm="Admin", charset="UTF-8"',
-      },
-    }
-  );
+export function adminUnauthorized(): Response {
+  return new Response("Unauthorized", {
+    status: 401,
+    headers: adminResponseHeaders(),
+  });
 }
 
 export function isAdminPath(
@@ -129,12 +101,59 @@ export function isAdminPath(
   );
 }
 
+export function isTrustedAdminOrigin(
+  req: Request
+): boolean {
+  const origin = req.headers.get("origin");
+
+  if (!origin) {
+    return false;
+  }
+
+  const allowed = new Set<string>();
+
+  try {
+    if (process.env.SITE_URL) {
+      allowed.add(
+        new URL(process.env.SITE_URL).origin
+      );
+    }
+  } catch {
+    return false;
+  }
+
+  if (
+    process.env.VERCEL_ENV === "preview" &&
+    process.env.VERCEL_URL
+  ) {
+    try {
+      allowed.add(
+        new URL(
+          `https://${process.env.VERCEL_URL}`
+        ).origin
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  if (
+    process.env.NODE_ENV === "development" &&
+    !process.env.VERCEL_ENV
+  ) {
+    allowed.add("http://localhost:3000");
+    allowed.add("http://127.0.0.1:3000");
+  }
+
+  return allowed.has(origin);
+}
+
 export function guardAdminApi(
   req: Request
 ): Response | null {
   if (
     !isAdminAuthorized(
-      req.headers.get("authorization")
+      req.headers.get("cookie")
     )
   ) {
     return adminUnauthorized();
@@ -149,39 +168,13 @@ export function guardAdminApi(
   if (
     !safeMethods.includes(
       req.method.toUpperCase()
-    )
+    ) &&
+    !isTrustedAdminOrigin(req)
   ) {
-    const origin =
-      req.headers.get("origin");
-
-    let expectedOrigin: string;
-
-    try {
-      expectedOrigin = new URL(
-        process.env.SITE_URL ?? ""
-      ).origin;
-    } catch {
-      return new Response(
-        "Forbidden",
-        {
-          status: 403,
-          headers: adminResponseHeaders(),
-        }
-      );
-    }
-
-    if (
-      !origin ||
-      origin !== expectedOrigin
-    ) {
-      return new Response(
-        "Forbidden",
-        {
-          status: 403,
-          headers: adminResponseHeaders(),
-        }
-      );
-    }
+    return new Response("Forbidden", {
+      status: 403,
+      headers: adminResponseHeaders(),
+    });
   }
 
   return null;

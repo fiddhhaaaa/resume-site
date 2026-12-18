@@ -51,6 +51,11 @@ import {
   POST,
 } from "@/app/api/admin/system/stripe/route";
 
+import {
+  ADMIN_SESSION_COOKIE,
+  createAdminSession,
+} from "@/lib/admin-session";
+
 function request(
   authenticated = true,
   origin = "https://www.postingglobal.com"
@@ -61,11 +66,8 @@ function request(
 
   if (authenticated) {
     headers.set(
-      "authorization",
-      "Basic " +
-        Buffer.from(
-          "diagnostic-admin:synthetic-password"
-        ).toString("base64")
+      "cookie",
+      ADMIN_SESSION_COOKIE + "=" + createAdminSession()
     );
   }
 
@@ -119,6 +121,11 @@ beforeEach(() => {
   vi.stubEnv(
     "ADMIN_PASSWORD",
     "synthetic-password"
+  );
+
+  vi.stubEnv(
+    "ADMIN_SESSION_SECRET",
+    "a1".repeat(32)
   );
 
   vi.stubEnv(

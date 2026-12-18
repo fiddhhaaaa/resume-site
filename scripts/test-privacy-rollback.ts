@@ -100,6 +100,8 @@ const targetPhone =
   "+12025550123";
 
 const targetLeadId = randomUUID();
+const manualCustomerId = randomUUID();
+const manualPaymentRef = `pay_${safeRunId}`;
 const unrelatedLeadId = randomUUID();
 
 const targetOrderId = randomUUID();
@@ -150,6 +152,7 @@ const phoneIdentifier: PrivacyIdentifier = {
 };
 
 const completeSelection: PrivacySelection = {
+  manualPaidCustomers: [manualCustomerId],
   leads: [targetLeadId],
 
   orders: [targetOrderId],
@@ -186,6 +189,7 @@ function emptySelection(): PrivacySelection {
     reports: [],
     reportRequests: [],
     serviceRequests: [],
+    manualPaidCustomers: [],
   };
 }
 
@@ -323,6 +327,12 @@ async function main(): Promise<void> {
         ${targetServiceRequestId}
     `;
 
+    const manualPaidCustomers = await sql`
+      SELECT to_jsonb(m) AS data
+      FROM public.manual_paid_customers m
+      WHERE id = ${manualCustomerId}
+    `;
+
     const cacheEntries = await sql`
       SELECT to_jsonb(sc) AS data
       FROM public.scoring_cache sc
@@ -353,6 +363,7 @@ async function main(): Promise<void> {
       reports,
       reportRequests,
       serviceRequests,
+      manualPaidCustomers,
       cacheEntries,
       cacheAssociations,
     };
@@ -378,6 +389,7 @@ async function main(): Promise<void> {
       `report:${targetReportId}`,
       `report_request:${targetReportRequestId}`,
       `service_request:${targetServiceRequestId}`,
+      `manual_paid_customer:${manualCustomerId}`,
     ]);
 
     // Abort if the preview contains
@@ -695,6 +707,33 @@ async function main(): Promise<void> {
         )
       `;
 
+      await tx`
+        INSERT INTO public.manual_paid_customers (
+          id,
+          name,
+          email,
+          phone_number,
+          country,
+          currency,
+          amount,
+          provider,
+          provider_ref,
+          paid_at
+        )
+        VALUES (
+          ${manualCustomerId},
+          'Synthetic Manual Privacy Customer',
+          ${targetEmail},
+          ${targetPhone},
+          'IN',
+          'INR',
+          70000,
+          'razorpay',
+          ${manualPaymentRef},
+          now()
+        )
+      `;
+
       // Synthetic cache fixtures.
       // The privacy operation only needs
       // their keys and report associations.
@@ -751,6 +790,7 @@ async function main(): Promise<void> {
     assert.equal(before.reports.length, 2);
     assert.equal(before.reportRequests.length, 1);
     assert.equal(before.serviceRequests.length, 1);
+    assert.equal(before.manualPaidCustomers.length, 1);
     assert.equal(before.cacheEntries.length, 2);
     assert.equal(before.cacheAssociations.length, 3);
 
@@ -769,7 +809,7 @@ async function main(): Promise<void> {
 
     assert.equal(
       preview.records.length,
-      6
+      7
     );
 
     assert.equal(preview.counts.leads, 1);
@@ -777,6 +817,17 @@ async function main(): Promise<void> {
     assert.equal(preview.counts.reports, 1);
     assert.equal(preview.counts.reportRequests, 1);
     assert.equal(preview.counts.serviceRequests, 1);
+    assert.equal(preview.counts.manualPaidCustomers, 1);
+
+    assert.ok(
+      preview.records.some(
+        (record) =>
+          record.id === manualCustomerId &&
+          record.type === "manual_paid_customer" &&
+          record.matchType === "direct" &&
+          record.action === "anonymize"
+      )
+    );
     assert.equal(preview.counts.cacheEntries, 2);
     assert.equal(preview.counts.sharedCacheEntries, 1);
 
@@ -820,7 +871,7 @@ async function main(): Promise<void> {
 
     assert.equal(
       phoneReview.records.length,
-      5
+      6
     );
 
     assert.ok(
@@ -1217,6 +1268,17 @@ async function main(): Promise<void> {
               'PRIVACY_TEST_ORDER_NOT_ANONYMIZED';
           END IF;
 
+          IF NOT EXISTS (
+            SELECT 1
+            FROM public.manual_paid_customers
+            WHERE id = '${manualCustomerId}'::uuid
+              AND anonymized_at IS NOT NULL
+              AND phone_number IS NULL
+          ) THEN
+            RAISE EXCEPTION
+              'PRIVACY_TEST_MANUAL_CUSTOMER_NOT_ANONYMIZED';
+          END IF;
+
           RAISE EXCEPTION
             'PRIVACY_TEST_INJECTED_LATE_FAILURE';
 
@@ -1294,11 +1356,46 @@ async function main(): Promise<void> {
       reports: 1,
       reportRequests: 1,
       serviceRequests: 1,
+      manualPaidCustomers: 1,
       cacheEntries: 2,
     });
 
     const afterSuccess =
       await snapshot();
+
+    assert.equal(afterSuccess.manualPaidCustomers.length, 1);
+
+    const manualBefore =
+      beforeFailure.manualPaidCustomers[0].data;
+
+    const manualAfter =
+      afterSuccess.manualPaidCustomers[0].data;
+
+    assert.equal(manualAfter.name, "Deleted customer");
+    assert.equal(
+      manualAfter.email,
+      `${manualCustomerId}@deleted.invalid`
+    );
+    assert.equal(manualAfter.phone_number, null);
+    assert.ok(manualAfter.anonymized_at);
+
+    for (const field of [
+      "id",
+      "country",
+      "currency",
+      "amount",
+      "provider",
+      "provider_ref",
+      "paid_at",
+      "verified_at",
+      "created_at"
+    ]) {
+      assert.deepEqual(
+        manualAfter[field],
+        manualBefore[field],
+        "Manual financial field changed: " + field
+      );
+    }
 
     assert.ok(
       !afterSuccess.leads.some(
@@ -1595,6 +1692,11 @@ async function main(): Promise<void> {
       if (fixturesCreated) {
         await sql.begin(async (tx) => {
           await tx`
+            DELETE FROM public.manual_paid_customers
+            WHERE id = ${manualCustomerId}
+              AND provider_ref = ${manualPaymentRef}
+          `;
+          await tx`
             DELETE FROM
               public.scoring_cache_reports
 
@@ -1658,6 +1760,11 @@ async function main(): Promise<void> {
 
         const remaining =
           await snapshot();
+
+        assert.equal(
+          remaining.manualPaidCustomers.length,
+          0
+        );
 
         assert.equal(
           remaining.leads.length,

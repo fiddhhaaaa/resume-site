@@ -1,9 +1,22 @@
-import { headers } from "next/headers";
-import { notFound } from "next/navigation";
-import { isAdminAuthorized } from "./admin-auth";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
 
-// Every admin page calls this first, even though the proxy checks too
+import {
+  ADMIN_SESSION_COOKIE,
+  verifyAdminSession,
+} from "@/lib/admin-session";
+
 export async function assertAdmin() {
-  const h = await headers();
-  if (!isAdminAuthorized(h.get("authorization"))) notFound();
+  await connection();
+
+  const cookieStore = await cookies();
+
+  const token = cookieStore.get(
+    ADMIN_SESSION_COOKIE
+  )?.value;
+
+  if (!verifyAdminSession(token)) {
+    redirect("/admin/login");
+  }
 }

@@ -35,6 +35,7 @@ const RECORD_LABELS: Record<
   report: "ATS report",
   report_request: "Report request",
   service_request: "Service request",
+  manual_paid_customer: "Manual paid customer",
 };
 
 const SELECTION_FIELDS: Record<
@@ -46,6 +47,7 @@ const SELECTION_FIELDS: Record<
   report: "reports",
   report_request: "reportRequests",
   service_request: "serviceRequests",
+  manual_paid_customer: "manualPaidCustomers",
 };
 
 type Props = {
@@ -68,6 +70,7 @@ function emptySelection(): PrivacySelection {
     reports: [],
     reportRequests: [],
     serviceRequests: [],
+    manualPaidCustomers: [],
   };
 }
 
@@ -142,6 +145,7 @@ function isPreview(
     "reports",
     "reportRequests",
     "serviceRequests",
+    "manualPaidCustomers",
     "cacheEntries",
     "sharedCacheEntries",
   ];
@@ -202,7 +206,8 @@ function isPreview(
     }
 
     const expectedAction =
-      record.type === "order"
+      (record.type === "order" ||
+       record.type === "manual_paid_customer")
         ? "anonymize"
         : "delete";
 
@@ -250,6 +255,7 @@ function isDeletionResult(
     "reports",
     "reportRequests",
     "serviceRequests",
+    "manualPaidCustomers",
     "cacheEntries",
   ].every(
     (field) => isCount(value[field])
@@ -438,11 +444,13 @@ export default function PrivacyTool({
     selection.orders.length +
     selection.reports.length +
     selection.reportRequests.length +
-    selection.serviceRequests.length;
+    selection.serviceRequests.length +
+    selection.manualPaidCustomers.length;
 
   const deletionCount =
     selectedCount -
-    selection.orders.length;
+    selection.orders.length -
+    selection.manualPaidCustomers.length;
 
   const expired =
     review !== null &&
@@ -713,7 +721,7 @@ export default function PrivacyTool({
     const accepted = window.confirm(
       `Process ${selectedCount} selected record(s)?\n\n` +
         `Records to delete: ${deletionCount}\n` +
-        `Orders to anonymize: ${selection.orders.length}\n\n` +
+        `Financial records to anonymize: ${selection.orders.length + selection.manualPaidCustomers.length}\n\n` +
         "Associated scoring cache entries may also be invalidated.\n\n" +
         "Financial transaction records will be retained.\n\n" +
         "This action cannot be undone."
@@ -779,7 +787,9 @@ export default function PrivacyTool({
         deletionResult.reportRequests !==
           selection.reportRequests.length ||
         deletionResult.serviceRequests !==
-          selection.serviceRequests.length
+          selection.serviceRequests.length ||
+        deletionResult.manualPaidCustomers !==
+          selection.manualPaidCustomers.length
       ) {
         throw new Error(
           "The returned record counts do not match the selection."
@@ -987,6 +997,7 @@ export default function PrivacyTool({
               ["Reports deleted", result.reports],
               ["Report requests deleted", result.reportRequests],
               ["Service requests deleted", result.serviceRequests],
+              ["Manual customers anonymized", result.manualPaidCustomers],
               ["Cache entries invalidated", result.cacheEntries],
             ].map(([label, count]) => (
               <div
@@ -1060,6 +1071,7 @@ export default function PrivacyTool({
               ["ATS reports", preview.counts.reports],
               ["Report requests", preview.counts.reportRequests],
               ["Service requests", preview.counts.serviceRequests],
+              ["Manual paid customers", preview.counts.manualPaidCustomers],
               ["Cache entries", preview.counts.cacheEntries],
               ["Shared cache entries", preview.counts.sharedCacheEntries],
             ].map(([label, count]) => (
@@ -1360,6 +1372,7 @@ export default function PrivacyTool({
                     ["ATS reports", selection.reports.length],
                     ["Report requests", selection.reportRequests.length],
                     ["Service requests", selection.serviceRequests.length],
+                    ["Manual paid customers", selection.manualPaidCustomers.length],
                   ].map(([label, count]) => (
                     <div
                       key={label}

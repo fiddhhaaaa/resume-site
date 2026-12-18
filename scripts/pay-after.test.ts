@@ -89,8 +89,6 @@ const ID = "11111111-1111-4111-8111-111111111111";
 const RID = "22222222-2222-4222-8222-222222222222";
 const REF = "PG-REQ-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const TOKEN = "TestPrivateOrderToken123456789";
-const TERMS = "2026-12-15T10:00:00.000Z";
-const LEAD_ID = "33333333-3333-4333-8333-333333333333";
 
 function req(body: unknown, origin = SITE) {
   return new Request(SITE, {
@@ -118,31 +116,6 @@ function admin(extra = {}) {
   });
 }
 
-function row(extra = {}) {
-  return {
-    id: RID,
-    public_reference: REF,
-    order_id: null,
-    lead_id: LEAD_ID,
-    report_id: null,
-    report_request_id: null,
-    name: "Test Customer",
-    email: null,
-    phone_number: "+919876543210",
-    country: "IN",
-    currency: "INR",
-    amount: 70000,
-    payment_option: "pay_after",
-    status: "resume_ready",
-    source: "direct",
-    terms_accepted_at: TERMS,
-    contacted_at: TERMS,
-    whatsapp_confirmed_at: TERMS,
-    checkout_creation_status: "not_started",
-    ...extra,
-  };
-}
-
 function payment(extra = {}) {
   return {
     orderId: ID,
@@ -168,73 +141,6 @@ function queries() {
 function locks(q: string) {
   return q.startsWith("set local") ||
     q.startsWith("lock table");
-}
-
-function claimReportLock(q: string) {
-  return (
-    q ===
-      "select r.id from public.reports r inner join public.service_requests sr on sr.report_id = r.id where sr.public_reference = ? for update of r" ||
-    q ===
-      "select rr.id from public.report_requests rr inner join public.service_requests sr on sr.report_request_id = rr.id where sr.public_reference = ? for update of rr"
-  );
-}
-
-function customerAssociationQuery(q: string) {
-  return (
-    q.startsWith("select sr.id from public.service_requests sr") &&
-    q.includes("inner join public.leads l") &&
-    q.endsWith("for update of l")
-  );
-}
-
-function customerAssociation(request: ReturnType<typeof row>) {
-  const eligible =
-    request.lead_id === LEAD_ID &&
-    typeof request.name === "string" &&
-    request.name.trim().length > 0 &&
-    request.name.trim().length <= 100 &&
-    request.name.trim().toLowerCase() === "test customer" &&
-    typeof request.phone_number === "string" &&
-    /^[+][1-9][0-9]{7,14}$/.test(request.phone_number) &&
-    request.phone_number === "+919876543210" &&
-    request.contacted_at !== null &&
-    request.whatsapp_confirmed_at !== null &&
-    request.terms_accepted_at !== null &&
-    !String(request.email ?? "")
-      .toLowerCase()
-      .endsWith("@deleted.invalid") &&
-    ["direct", "manual"].includes(request.source) &&
-    request.report_id === null &&
-    request.report_request_id === null;
-
-  return eligible ? [{ id: request.id }] : [];
-}
-
-function claim(extra = {}) {
-  m.tx.mockImplementation(async (s) => {
-    const q = query(s);
-
-    if (locks(q)) return [];
-
-    if (claimReportLock(q)) return [];
-
-    if (customerAssociationQuery(q)) {
-      return customerAssociation(row(extra));
-    }
-
-    if (
-      q.includes("from public.service_requests") &&
-      q.endsWith("for update")
-    ) return [row(extra)];
-
-    if (q.startsWith("insert into public.orders"))
-      return [{ id: ID }];
-
-    if (q.startsWith("update public.service_requests"))
-      return [{ id: RID }];
-
-    throw new Error(`Unexpected SQL: ${q}`);
-  });
 }
 
 function confirmation(
@@ -454,423 +360,116 @@ describe("6G.2 - Service request", () => {
   });
 });
 
-describe("6G.2 - Executive payment link", () => {
-  beforeEach(() => {
-    vi.stubEnv("PAY_AFTER_ENABLED", "true");
-    claim();
-  });
-
-  it("PA12 - Unauthorized administrator rejected", async () => {
-    m.guard.mockReturnValue(
-      new Response(null, { status: 401 })
-    );
-
-    expect((await paymentLink(admin())).status).toBe(401);
+describe("6G.2 - Discontinued automatic payment links", () => {
+  function expectNoSideEffects() {
     expect(m.db).not.toHaveBeenCalled();
-  });
+    expect(m.begin).not.toHaveBeenCalled();
+    expect(m.tx).not.toHaveBeenCalled();
+    expect(m.sql).not.toHaveBeenCalled();
+    expect(m.checkout).not.toHaveBeenCalled();
+    expect(m.provider).not.toHaveBeenCalled();
+    expect(m.whatsapp).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  }
 
-  it("PA13 - Disabled global flag rejected", async () => {
-    vi.stubEnv("PAY_AFTER_ENABLED", "false");
-    expect((await paymentLink(admin())).status).toBe(503);
-    expect(m.db).not.toHaveBeenCalled();
-  });
+  it.each([401, 403])(
+    "rejects unauthorized or forbidden requests: %s",
+    async (status) => {
+      m.guard.mockReturnValue(
+        new Response(null, { status })
+      );
 
-  it("PA14 - Rate limit enforced", async () => {
-    m.allow.mockResolvedValue(false);
-    expect((await paymentLink(admin())).status).toBe(429);
-    expect(m.db).not.toHaveBeenCalled();
-  });
+      const response = await paymentLink(admin());
+
+      expect(response.status).toBe(status);
+      expect(m.guard).toHaveBeenCalledTimes(1);
+
+      expectNoSideEffects();
+    }
+  );
 
   it.each([
-    { publicReference: "invalid" },
+    ["development", "false"],
+    ["development", "true"],
+    ["preview", "false"],
+    ["preview", "true"],
+    ["production", "false"],
+    ["production", "true"],
+  ])(
+    "keeps automatic payment links disabled in %s with flag %s",
+    async (environment, enabled) => {
+      vi.stubEnv("VERCEL_ENV", environment);
+      vi.stubEnv("PAY_AFTER_ENABLED", enabled);
+
+      const response = await paymentLink(admin());
+
+      expect(response.status).toBe(410);
+      expect(await response.json()).toMatchObject({
+        ok: false,
+        error: expect.any(String),
+      });
+
+      expect(response.headers.get("Cache-Control"))
+        .toContain("no-store");
+
+      expectNoSideEffects();
+    }
+  );
+
+  it.each([
+    {},
+    { country: "IN" },
+    { country: "AE" },
+    { amount: 70000 },
+    { amount: 3000 },
     { amount: 1 },
     { status: "paid" },
     { orderId: ID },
-  ])("PA15 - Invalid admin fields: %j", async (extra) => {
-    expect((await paymentLink(admin(extra))).status).toBe(400);
-    expect(m.db).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    { terms_accepted_at: null },
-    { name: null },
-    { phone_number: null },
-    { phone_number: "123" },
-    { email: "deleted@deleted.invalid" },
-    { status: "requested" },
-    { status: "in_progress" },
-    { status: "converted" },
-    { status: "cancelled" },
+    { publicReference: "invalid" },
+    { provider: "razorpay" },
+    { provider: "stripe" },
     { payment_option: "prepaid" },
-    { country: "US" },
-    { source: "invalid" },
+    { payment_option: "pay_after" },
+    { payment_mode: "live" },
+    { payment_mode: "test" },
+    { payment_mode: "dev" },
+    { payment_mode: null },
+    { checkout_creation_status: "created" },
     { checkout_creation_status: "creating" },
     { checkout_creation_status: "review_required" },
-    { order_id: ID },
-  ])("PA16 - Ineligible request: %j", async (extra) => {
-    claim(extra);
-    expect((await paymentLink(admin())).status).toBe(409);
-    expect(m.checkout).not.toHaveBeenCalled();
-  });
+    { reused: true },
+    { force: true },
+    { retry: true },
+    { paid: true },
+    { confirmed: true },
+  ])(
+    "cannot reactivate automatic payment links: %j",
+    async (extra) => {
+      vi.stubEnv("PAY_AFTER_ENABLED", "true");
 
-  it("PA17 - Country checkout disabled", async () => {
-    m.available.mockReturnValue(false);
-    expect((await paymentLink(admin())).status).toBe(503);
-    expect(m.checkout).not.toHaveBeenCalled();
-  });
+      const response = await paymentLink(admin(extra));
 
-  it("PA18 - Creates Indian payment link", async () => {
-    const r = await paymentLink(admin());
+      expect(response.status).toBe(410);
 
-    expect(r.status).toBe(201);
-    expect(await r.json()).toEqual({
-      ok: true,
-      reused: false,
-      publicReference: REF,
-      country: "IN",
-      currency: "INR",
-      amount: 70000,
-      paymentUrl: `${SITE}/order/${TOKEN}`,
-    });
+      expectNoSideEffects();
+    }
+  );
 
-    expect(m.checkout).toHaveBeenCalledTimes(1);
-    expect(m.checkout).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: ID,
-        amount: 70000,
-        provider: "razorpay",
-        paymentOption: "pay_after",
+  it("does not parse malformed payment requests", async () => {
+    const response = await paymentLink(
+      new Request(SITE, {
+        method: "POST",
+        headers: {
+          origin: SITE,
+          "content-type": "application/json",
+        },
+        body: "{invalid-json",
       })
     );
-  });
 
-  it("PA19 - Creates UAE payment link", async () => {
-    claim({
-      country: "AE",
-      currency: "AED",
-      amount: 3000,
-    });
+    expect(response.status).toBe(410);
 
-    m.provider.mockReturnValue("stripe");
-    m.checkout.mockResolvedValue({
-      provider: "stripe",
-      url: `${SITE}/order/${TOKEN}`,
-    });
-
-    expect((await paymentLink(admin())).status).toBe(201);
-
-    expect(m.checkout).toHaveBeenCalledWith(
-      expect.objectContaining({
-        country: "AE",
-        currency: "AED",
-        amount: 3000,
-        provider: "stripe",
-        paymentOption: "pay_after",
-      })
-    );
-  });
-
-  it("PA20 - Gateway failure requires review", async () => {
-    m.checkout.mockRejectedValue(new Error("Gateway failure"));
-
-    expect((await paymentLink(admin())).status).toBe(503);
-    expect(m.checkout).toHaveBeenCalledTimes(1);
-
-    expect(query(m.sql.mock.calls[0][0]))
-      .toContain("'review_required'");
-  });
-
-  it("PA21 - Incorrect checkout URL rejected", async () => {
-    m.checkout.mockResolvedValue({
-      provider: "razorpay",
-      url: "https://evil.test",
-    });
-
-    expect((await paymentLink(admin())).status).toBe(503);
-    expect(query(m.sql.mock.calls[0][0]))
-      .toContain("'review_required'");
-  });
-
-  it("PA22 - Checkout claim lock order", async () => {
-    await paymentLink(admin());
-
-    expect(queries().slice(0, 4)).toEqual([
-      "set local lock_timeout = '5s'",
-      "set local statement_timeout = '15s'",
-      "lock table public.reports, public.report_requests, public.leads, public.orders in row exclusive mode",
-      "lock table public.service_requests in row exclusive mode",
-    ]);
-  });
-
-  it("PA23 - Existing checkout reused", async () => {
-    m.tx.mockImplementation(async (s) => {
-      const q = query(s);
-
-      if (locks(q)) return [];
-
-      if (claimReportLock(q)) return [];
-
-      if (customerAssociationQuery(q)) {
-        return customerAssociation(row({
-          order_id: ID,
-          status: "awaiting_payment",
-          checkout_creation_status: "created",
-        }));
-      }
-
-      if (
-        q.includes("from public.service_requests") &&
-        q.endsWith("for update")
-      ) {
-        return [row({
-          order_id: ID,
-          status: "awaiting_payment",
-          checkout_creation_status: "created",
-        })];
-      }
-
-      if (q.includes("from public.orders")) {
-        return [{
-          id: ID,
-          token: TOKEN,
-          country: "IN",
-          currency: "INR",
-          amount: 70000,
-          provider: "razorpay",
-          payment_mode: "test",
-          provider_order_id: "order_Test123",
-          provider_ref: null,
-          payment_option: "pay_after",
-          status: "pending",
-          paid_at: null,
-          email: null,
-        }];
-      }
-
-      throw new Error("Unexpected query");
-    });
-
-    const r = await paymentLink(admin());
-
-    expect(r.status).toBe(200);
-    expect((await r.json()).reused).toBe(true);
-    expect(m.checkout).not.toHaveBeenCalled();
-  });
-
-  it("PA23A - Reject live order in test mode", async () => {
-    m.tx.mockImplementation(async (s) => {
-      const q = query(s);
-
-      if (locks(q)) return [];
-
-      if (claimReportLock(q)) return [];
-
-      if (customerAssociationQuery(q)) {
-        return customerAssociation(row({
-          order_id: ID,
-          status: "awaiting_payment",
-          checkout_creation_status: "created",
-        }));
-      }
-
-      if (
-        q.includes("from public.service_requests") &&
-        q.endsWith("for update")
-      ) {
-        return [row({
-          order_id: ID,
-          status: "awaiting_payment",
-          checkout_creation_status: "created",
-        })];
-      }
-
-      if (q.includes("from public.orders")) {
-        return [{
-          id: ID,
-          token: TOKEN,
-          country: "IN",
-          currency: "INR",
-          amount: 70000,
-          provider: "razorpay",
-          payment_mode: "live",
-          provider_order_id: "order_Test123",
-          provider_ref: null,
-          payment_option: "pay_after",
-          status: "pending",
-          paid_at: null,
-          email: null,
-        }];
-      }
-
-      throw new Error("Unexpected query");
-    });
-
-    const r = await paymentLink(admin());
-
-    expect(r.status).toBe(409);
-    expect(m.checkout).not.toHaveBeenCalled();
-  });
-
-  it("PA23B - Reject development payment mode", async () => {
-    m.tx.mockImplementation(async (s) => {
-      const q = query(s);
-
-      if (locks(q)) return [];
-
-      if (claimReportLock(q)) return [];
-
-      if (customerAssociationQuery(q)) {
-        return customerAssociation(row({
-          order_id: ID,
-          status: "awaiting_payment",
-          checkout_creation_status: "created",
-        }));
-      }
-
-      if (
-        q.includes("from public.service_requests") &&
-        q.endsWith("for update")
-      ) {
-        return [row({
-          order_id: ID,
-          status: "awaiting_payment",
-          checkout_creation_status: "created",
-        })];
-      }
-
-      if (q.includes("from public.orders")) {
-        return [{
-          id: ID,
-          token: TOKEN,
-          country: "IN",
-          currency: "INR",
-          amount: 70000,
-          provider: "razorpay",
-          payment_mode: "dev",
-          provider_order_id: "order_Test123",
-          provider_ref: null,
-          payment_option: "pay_after",
-          status: "pending",
-          paid_at: null,
-          email: null,
-        }];
-      }
-
-      throw new Error("Unexpected query");
-    });
-
-    const r = await paymentLink(admin());
-
-    expect(r.status).toBe(409);
-    expect(m.checkout).not.toHaveBeenCalled();
-  });
-
-  it("PA23C - Reject unclassified payment mode", async () => {
-    m.tx.mockImplementation(async (s) => {
-      const q = query(s);
-
-      if (locks(q)) return [];
-
-      if (claimReportLock(q)) return [];
-
-      if (customerAssociationQuery(q)) {
-        return customerAssociation(row({
-          order_id: ID,
-          status: "awaiting_payment",
-          checkout_creation_status: "created",
-        }));
-      }
-
-      if (
-        q.includes("from public.service_requests") &&
-        q.endsWith("for update")
-      ) {
-        return [row({
-          order_id: ID,
-          status: "awaiting_payment",
-          checkout_creation_status: "created",
-        })];
-      }
-
-      if (q.includes("from public.orders")) {
-        return [{
-          id: ID,
-          token: TOKEN,
-          country: "IN",
-          currency: "INR",
-          amount: 70000,
-          provider: "razorpay",
-          payment_mode: null,
-          provider_order_id: "order_Test123",
-          provider_ref: null,
-          payment_option: "pay_after",
-          status: "pending",
-          paid_at: null,
-          email: null,
-        }];
-      }
-
-      throw new Error("Unexpected query");
-    });
-
-    const r = await paymentLink(admin());
-
-    expect(r.status).toBe(409);
-    expect(m.checkout).not.toHaveBeenCalled();
-  });
-
-  it("PA23D - Reject invalid payment mode", async () => {
-    m.tx.mockImplementation(async (s) => {
-      const q = query(s);
-
-      if (locks(q)) return [];
-
-      if (claimReportLock(q)) return [];
-
-      if (customerAssociationQuery(q)) {
-        return customerAssociation(row({
-          order_id: ID,
-          status: "awaiting_payment",
-          checkout_creation_status: "created",
-        }));
-      }
-
-      if (
-        q.includes("from public.service_requests") &&
-        q.endsWith("for update")
-      ) {
-        return [row({
-          order_id: ID,
-          status: "awaiting_payment",
-          checkout_creation_status: "created",
-        })];
-      }
-
-      if (q.includes("from public.orders")) {
-        return [{
-          id: ID,
-          token: TOKEN,
-          country: "IN",
-          currency: "INR",
-          amount: 70000,
-          provider: "razorpay",
-          payment_mode: "unknown",
-          provider_order_id: "order_Test123",
-          provider_ref: null,
-          payment_option: "pay_after",
-          status: "pending",
-          paid_at: null,
-          email: null,
-        }];
-      }
-
-      throw new Error("Unexpected query");
-    });
-
-    const r = await paymentLink(admin());
-
-    expect(r.status).toBe(409);
-    expect(m.checkout).not.toHaveBeenCalled();
+    expectNoSideEffects();
   });
 });
 

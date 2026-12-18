@@ -155,7 +155,8 @@ export async function saveServiceCustomer(
 
   const sql = db();
 
-  return await sql.begin(async (tx) => {
+  try {
+    return await sql.begin(async (tx) => {
     await tx`SET LOCAL lock_timeout = '5s'`;
     await tx`SET LOCAL statement_timeout = '15s'`;
 
@@ -259,6 +260,17 @@ export async function saveServiceCustomer(
       )
     `;
 
+    if (email) {
+      await tx`
+        SELECT pg_advisory_xact_lock(
+          hashtextextended(
+            ${"customer-email:" + email}::text,
+            0
+          )
+        )
+      `;
+    }
+
     let customer: CustomerRow | undefined;
 
     if (request.lead_id) {
@@ -282,11 +294,20 @@ export async function saveServiceCustomer(
         SELECT id, name, phone_number, email, lead_status
         FROM public.leads
         WHERE phone_number = ${phone}
+           OR (
+             ${email}::text IS NOT NULL
+             AND lower(trim(email)) = ${email}::text
+           )
+        ORDER BY id
         FOR UPDATE
       `;
 
       if (matches.length > 1) {
-        fail("Duplicate customer records require review.", 409);
+        fail(
+          "The email and WhatsApp number match conflicting customer records. Manual review is required.",
+          409,
+          "CUSTOMER_IDENTITY_CONFLICT"
+        );
       }
 
       customer = matches[0];
@@ -318,6 +339,36 @@ export async function saveServiceCustomer(
     }
 
     if (customer) {
+      if (
+        customer.phone_number &&
+        customer.phone_number !== phone
+      ) {
+        fail(
+          "This email is already associated with a different WhatsApp number.",
+          409,
+          "CUSTOMER_PHONE_CONFLICT"
+        );
+      }
+
+      if (email) {
+        const conflicts = await tx<{ id: string }[]>`
+          SELECT id
+          FROM public.leads
+          WHERE lower(trim(email)) = ${email}
+            AND id <> ${customer.id}::uuid
+          ORDER BY id
+          FOR UPDATE
+        `;
+
+        if (conflicts.length > 0) {
+          fail(
+            "The email belongs to another customer record.",
+            409,
+            "CUSTOMER_EMAIL_CONFLICT"
+          );
+        }
+      }
+
       if (
         customer.lead_status === null ||
         customer.lead_status === "do_not_contact"
@@ -362,6 +413,10 @@ export async function saveServiceCustomer(
         UPDATE public.leads
         SET
           name = COALESCE(name, ${name}),
+          phone_number = COALESCE(
+            phone_number,
+            ${phone}
+          ),
           email = COALESCE(email, ${email}),
           billing_country = COALESCE(
             billing_country,
@@ -420,9 +475,7 @@ export async function saveServiceCustomer(
           now(),
           now()
         )
-        ON CONFLICT (phone_number)
-          WHERE phone_number IS NOT NULL
-        DO NOTHING
+        ON CONFLICT DO NOTHING
         RETURNING id, name, phone_number, email, lead_status
       `;
 
@@ -455,7 +508,7 @@ export async function saveServiceCustomer(
           now()
         ),
         terms_accepted_at = CASE
-          WHEN ${input.confirmTerms === true}
+          WHEN ${input.confirmTerms === true}::boolean
           THEN COALESCE(terms_accepted_at, now())
           ELSE terms_accepted_at
         END,
@@ -475,5 +528,20 @@ export async function saveServiceCustomer(
       requestId: saved[0].id,
       status: saved[0].status,
     };
-  });
+    });
+  } catch (error) {
+    const diagnostic = error as {
+      code?: string;
+    };
+
+    if (diagnostic?.code === "23505") {
+      fail(
+        "The email or WhatsApp number is already associated with another customer record. Refresh and verify the customer details.",
+        409,
+        "CUSTOMER_IDENTITY_CONFLICT"
+      );
+    }
+
+    throw error;
+  }
 }

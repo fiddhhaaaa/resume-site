@@ -148,6 +148,7 @@ async function lockPrivacyTables(
       public.leads,
       public.orders,
       public.service_requests,
+      public.manual_paid_customers,
       public.scoring_cache_reports
 
     IN SHARE ROW EXCLUSIVE MODE
@@ -682,6 +683,40 @@ export async function deleteCustomerData(
       // STEP 8: DELETE SERVICE REQUESTS
       // --------------------------------------------
 
+      let manualPaidCustomers = 0;
+
+      if (selection.manualPaidCustomers.length > 0) {
+        const updated = await tx<{ id: string }[]>`
+          UPDATE public.manual_paid_customers
+          SET
+            name = 'Deleted customer',
+            email = id::text || '@deleted.invalid',
+            phone_number = NULL,
+            anonymized_at = now(),
+            updated_at = now()
+
+          WHERE id = ANY(
+            ${selection.manualPaidCustomers}::uuid[]
+          )
+          AND anonymized_at IS NULL
+
+          RETURNING id
+        `;
+
+        if (
+          updated.length !==
+          selection.manualPaidCustomers.length
+        ) {
+          throw new PrivacyPreviewError(
+            "RECORD_COUNT_MISMATCH",
+            "Manual customer records changed. Review again.",
+            409
+          );
+        }
+
+        manualPaidCustomers = updated.length;
+      }
+
       const serviceRequests =
         await deleteSelectedServiceRequests(
           tx,
@@ -728,6 +763,7 @@ export async function deleteCustomerData(
         reports,
         reportRequests,
         serviceRequests,
+        manualPaidCustomers,
         cacheEntries,
       };
     }

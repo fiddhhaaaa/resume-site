@@ -271,7 +271,10 @@ function getRecordWarnings(
     );
   }
 
-  if (row.record_type === "order") {
+  if (
+    row.record_type === "order" ||
+    row.record_type === "manual_paid_customer"
+  ) {
     warnings.push(
       "Financial transaction information will be retained."
     );
@@ -448,6 +451,36 @@ export async function collectPrivacySnapshot(
         sr.xmin::text
 
       FROM public.service_requests sr
+
+      UNION ALL
+
+      SELECT
+        m.id,
+        'manual_paid_customer'::text,
+        m.id::text,
+
+        m.name,
+        m.email,
+        m.phone_number,
+
+        CASE
+          WHEN m.delivered_at IS NOT NULL
+            THEN 'delivered'
+          ELSE 'paid'
+        END,
+
+        m.created_at::text,
+
+        NULL::uuid,
+        NULL::uuid,
+        NULL::uuid,
+        NULL::uuid,
+
+        m.xmin::text
+
+      FROM public.manual_paid_customers m
+
+      WHERE m.anonymized_at IS NULL
     ),
 
     direct_matches AS (
@@ -728,7 +761,8 @@ export async function collectPrivacySnapshot(
           : "linked",
 
         action:
-          row.record_type === "order"
+          (row.record_type === "order" ||
+           row.record_type === "manual_paid_customer")
             ? "anonymize"
             : "delete",
 
@@ -751,6 +785,7 @@ export async function collectPrivacySnapshot(
     reports: 0,
     reportRequests: 0,
     serviceRequests: 0,
+    manualPaidCustomers: 0,
 
     cacheEntries: cacheKeys.size,
     sharedCacheEntries: sharedCacheKeys.size,
@@ -776,6 +811,10 @@ export async function collectPrivacySnapshot(
 
       case "service_request":
         counts.serviceRequests++;
+        break;
+
+      case "manual_paid_customer":
+        counts.manualPaidCustomers++;
         break;
     }
   }
@@ -804,9 +843,9 @@ export async function collectPrivacySnapshot(
     );
   }
 
-  if (counts.orders > 0) {
+  if (counts.orders > 0 || counts.manualPaidCustomers > 0) {
     warnings.push(
-      "Orders are anonymized rather than deleted to preserve financial records."
+      "Orders and manual paid customers are anonymized to preserve financial records."
     );
   }
 

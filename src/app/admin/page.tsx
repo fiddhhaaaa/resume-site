@@ -1,192 +1,336 @@
-import { Suspense } from "react";
 import type { Metadata } from "next";
+import { Suspense } from "react";
+
 import { assertAdmin } from "@/lib/admin-guard";
-import { getAdminAnalytics } from "@/lib/admin/analytics";
-import AdminAnalytics from "@/components/AdminAnalytics";
+
+import {
+  getPaidCustomers,
+  summarizePaidCustomers,
+  formatPaidAmount,
+} from "@/lib/admin/paid-customers";
+
+import {
+  getWebsiteVisits,
+} from "@/lib/website-visits";
+
+import AdminContactActions from
+  "@/components/AdminContactActions";
 
 export const metadata: Metadata = {
   title: "Admin dashboard",
-  robots: { index: false, follow: false },
+
+  robots: {
+    index: false,
+    follow: false,
+  },
+
   referrer: "no-referrer",
 };
 
-const NAVIGATION = [
-  { label: "Overview", href: "/admin" },
-  { label: "Reports", href: "/admin/reports" },
-  { label: "Service Requests", href: "/admin/service-requests" },
-  { label: "Orders", href: "/admin/orders" },
-  { label: "System", href: "/admin/system" },
-  { label: "Privacy", href: "/admin/privacy" },
-];
+function formatDate(
+  value: string,
+  country: "IN" | "AE"
+) {
+  return new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
 
-async function AnalyticsSection() {
-  try {
-    const data = await getAdminAnalytics();
-    return <AdminAnalytics data={data} />;
-  } catch {
-    console.error("Unable to load admin analytics.");
+    timeZone:
+      country === "IN"
+        ? "Asia/Kolkata"
+        : "Asia/Dubai",
 
-    return (
-      <div
-        className="mt-6 rounded-xl border border-red-200 bg-red-50 p-5"
-        role="alert"
-      >
-        <h2 className="font-semibold text-red-800">
-          Analytics temporarily unavailable
-        </h2>
-        <p className="mt-1 text-sm text-red-700">
-          Unable to retrieve dashboard statistics.
-        </p>
-        <a
-          href="/admin"
-          className="mt-3 inline-flex text-sm font-semibold text-red-800 underline"
-        >
-          Try again
-        </a>
-      </div>
-    );
-  }
+  }).format(new Date(value));
 }
 
-function AnalyticsLoading() {
+function StatCard({
+  label,
+  value,
+  description,
+}: {
+  label: string;
+  value: number | string;
+  description: string;
+}) {
   return (
-    <div
-      className="mt-6 space-y-4"
-      role="status"
-      aria-label="Loading dashboard analytics"
-    >
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {Array.from({ length: 4 }, (_, index) => (
-          <div
-            key={index}
-            className="animate-pulse rounded-xl border border-zinc-200 bg-white p-4"
-            aria-hidden="true"
-          >
-            <div className="h-3 w-24 rounded bg-zinc-100" />
-            <div className="mt-4 h-7 w-16 rounded bg-zinc-100" />
-          </div>
-        ))}
-      </div>
-      <p className="text-sm text-zinc-500">
-        Loading dashboard...
+    <div className="rounded-xl border border-zinc-200 bg-white p-5 shadow-sm">
+
+      <p className="text-sm font-medium text-zinc-500">
+        {label}
       </p>
+
+      <p className="mt-3 text-3xl font-bold tracking-tight text-zinc-900">
+        {typeof value === "number"
+          ? value.toLocaleString("en-IN")
+          : value}
+      </p>
+
+      <p className="mt-2 text-xs text-zinc-500">
+        {description}
+      </p>
+
     </div>
   );
 }
 
-async function AdminDashboard() {
+async function DashboardContent() {
   await assertAdmin();
 
-  return (
-    <main className="mx-auto min-h-screen max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <a
-            href="/"
-            className="text-xs font-semibold tracking-wide text-primary"
-          >
-            POSTING GLOBAL
-          </a>
+  let customers: Awaited<
+    ReturnType<typeof getPaidCustomers>
+  >;
 
-          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-zinc-900 sm:text-3xl">
+  let websiteVisits: number | null = null;
+
+  try {
+    const results = await Promise.all([
+      getPaidCustomers(),
+
+      getWebsiteVisits().catch(() => null),
+    ]);
+
+    customers = results[0];
+    websiteVisits = results[1];
+
+  } catch {
+    return (
+      <div
+        role="alert"
+        className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-700"
+      >
+        Unable to load customer information.
+        Please refresh and try again.
+      </div>
+    );
+  }
+
+  const summary =
+    summarizePaidCustomers(customers);
+
+  return (
+    <div className="space-y-8">
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
+        <StatCard
+          label="Website visits"
+          value={websiteVisits ?? "—"}
+          description={
+            websiteVisits === null
+              ? "Visit statistics unavailable"
+              : "Estimated browsing sessions"
+          }
+        />
+
+        <StatCard
+          label="Total paid customers"
+          value={summary.totalPaidCustomers}
+          description="Live payments only"
+        />
+
+        <StatCard
+          label="Prepaid customers"
+          value={summary.prepaidCustomers}
+          description="Paid before preparation"
+        />
+
+        <StatCard
+          label="Pay-after customers"
+          value={summary.payAfterCustomers}
+          description="Paid after preparation"
+        />
+
+      </div>
+
+      <section className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm">
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 p-5">
+
+          <div>
+
+            <h2 className="text-lg font-semibold text-zinc-900">
+              Customers awaiting contact
+            </h2>
+
+            <p className="mt-1 text-sm text-zinc-500">
+              Prepaid customers who have
+              completed payment.
+            </p>
+
+          </div>
+
+          <span className="rounded-full bg-purple-50 px-3 py-1 text-sm font-medium text-purple-700">
+            {summary.awaitingContact.length} pending
+          </span>
+
+        </div>
+
+        {summary.awaitingContact.length === 0 ? (
+
+          <div className="px-5 py-14 text-center">
+
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-50 text-2xl text-green-700">
+              ✓
+            </div>
+
+            <h3 className="font-semibold text-zinc-900">
+              You are all caught up
+            </h3>
+
+            <p className="mt-2 text-sm text-zinc-500">
+              No prepaid customers are
+              awaiting contact.
+            </p>
+
+          </div>
+
+        ) : (
+
+          <div className="overflow-x-auto">
+
+            <table className="w-full min-w-[850px] text-left text-sm">
+
+              <thead className="bg-zinc-50 text-xs font-medium text-zinc-500">
+
+                <tr>
+
+                  <th className="px-5 py-3">
+                    Customer
+                  </th>
+
+                  <th className="px-5 py-3">
+                    WhatsApp number
+                  </th>
+
+                  <th className="px-5 py-3">
+                    Paid amount
+                  </th>
+
+                  <th className="px-5 py-3">
+                    Payment date
+                  </th>
+
+                  <th className="px-5 py-3">
+                    Action
+                  </th>
+
+                </tr>
+
+              </thead>
+
+              <tbody className="divide-y divide-zinc-100">
+
+                {summary.awaitingContact.map(
+                  (customer) => (
+
+                    <tr
+                      key={customer.id}
+                      className="hover:bg-zinc-50"
+                    >
+
+                      <td className="px-5 py-4">
+
+                        <p className="font-semibold text-zinc-900">
+                          {customer.name}
+                        </p>
+
+                        <p className="mt-1 text-xs text-zinc-500">
+                          {customer.email || "—"}
+                        </p>
+
+                      </td>
+
+                      <td className="whitespace-nowrap px-5 py-4 text-zinc-700">
+                        {customer.phone_number ||
+                          "—"}
+                      </td>
+
+                      <td className="whitespace-nowrap px-5 py-4 font-semibold text-zinc-900">
+
+                        {formatPaidAmount(
+                          customer.amount,
+                          customer.currency
+                        )}
+
+                      </td>
+
+                      <td className="whitespace-nowrap px-5 py-4 text-zinc-600">
+
+                        {formatDate(
+                          customer.paid_at,
+                          customer.country
+                        )}
+
+                      </td>
+
+                      <td className="px-5 py-4">
+
+                        <AdminContactActions
+                          orderId={customer.id}
+                          name={customer.name}
+                          phoneNumber={
+                            customer.phone_number
+                          }
+                        />
+
+                      </td>
+
+                    </tr>
+
+                  )
+                )}
+
+              </tbody>
+
+            </table>
+
+          </div>
+
+        )}
+
+      </section>
+
+    </div>
+  );
+}
+
+export default function AdminDashboardPage() {
+  return (
+    <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6">
+
+      <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
+
+        <div>
+
+          <h1 className="text-3xl font-bold tracking-tight text-zinc-900">
             Dashboard
           </h1>
 
           <p className="mt-1 text-sm text-zinc-500">
-            Business performance and customer operations
+            Your business at a glance.
           </p>
+
         </div>
 
         <a
           href="/admin"
-          className="inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-purple-50 hover:text-primary"
+          className="rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100"
         >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M20 7v5h-5" />
-            <path d="M4 17v-5h5" />
-            <path d="M6 7a8 8 0 0 1 13 2l1 3" />
-            <path d="M18 17a8 8 0 0 1-13-2l-1-3" />
-          </svg>
-          Refresh
+          ↻ Refresh
         </a>
-      </header>
 
-      <nav
-        aria-label="Admin navigation"
-        className="mt-5 flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-zinc-200 pb-3"
-      >
-        {NAVIGATION.map((item) => {
-          const active = item.href === "/admin";
+      </div>
 
-          return (
-            <a
-              key={item.href}
-              href={item.href}
-              aria-current={active ? "page" : undefined}
-              className={
-                "rounded-lg px-3 py-2 text-sm font-medium transition-colors " +
-                (active
-                  ? "bg-purple-50 font-semibold text-primary"
-                  : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900")
-              }
-            >
-              {item.label}
-            </a>
-          );
-        })}
-      </nav>
-
-      <section className="mt-6 rounded-xl border border-zinc-200 bg-white p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="font-bold text-zinc-900">
-              Resume service requests
-            </h2>
-            <p className="mt-1 text-sm text-zinc-500">
-              Manage pay-after customers, resume preparation
-              and payment requests.
-            </p>
+      <Suspense
+        fallback={
+          <div className="rounded-xl border border-zinc-200 bg-white p-8 text-sm text-zinc-500">
+            Loading dashboard...
           </div>
-          <a
-            href="/admin/service-requests"
-            className="btn-primary inline-flex"
-          >
-            Manage requests
-          </a>
-        </div>
-      </section>
-
-      <Suspense fallback={<AnalyticsLoading />}>
-        <AnalyticsSection />
+        }
+      >
+        <DashboardContent />
       </Suspense>
-    </main>
-  );
-}
 
-export default function AdminPage() {
-  return (
-    <Suspense
-      fallback={
-        <p
-          className="p-8 text-center text-sm text-zinc-500"
-          role="status"
-        >
-          Loading dashboard...
-        </p>
-      }
-    >
-      <AdminDashboard />
-    </Suspense>
+    </main>
   );
 }

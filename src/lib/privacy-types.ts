@@ -20,7 +20,8 @@ export type PrivacyRecordType =
   | "order"
   | "report"
   | "report_request"
-  | "service_request";
+  | "service_request"
+  | "manual_paid_customer";
 
 export type PrivacyMatchType =
   | "direct"
@@ -79,6 +80,7 @@ export type PrivacyPreviewCounts = {
   reportRequests: number;
 
   serviceRequests: number;
+  manualPaidCustomers: number;
 
   cacheEntries: number;
 
@@ -115,6 +117,7 @@ export type PrivacySelection = {
   reportRequests: string[];
 
   serviceRequests: string[];
+  manualPaidCustomers: string[];
 };
 
 // --------------------------------------------------
@@ -145,6 +148,7 @@ export type PrivacyDeletionResult = {
   reportRequests: number;
 
   serviceRequests: number;
+  manualPaidCustomers: number;
 
   cacheEntries: number;
 };

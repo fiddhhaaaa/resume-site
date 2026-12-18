@@ -8,9 +8,7 @@ const g = globalThis as unknown as {
 };
 
 /**
- * Application database:
- * Reports, customers, orders, payments,
- * service requests and scoring cache.
+ * Application database.
  */
 export function db(): DatabaseConnection {
   if (!g.__sql) {
@@ -23,8 +21,11 @@ export function db(): DatabaseConnection {
     g.__sql = postgres(url, {
       ssl: "require",
       prepare: false,
-      max: 1,
-      idle_timeout: 20,
+      max: process.env.NODE_ENV === "development" ? 3 : 1,
+      idle_timeout: 10,
+      connect_timeout: 15,
+      max_lifetime: 60 * 10,
+      keep_alive: 10,
     });
   }
 
@@ -32,9 +33,7 @@ export function db(): DatabaseConnection {
 }
 
 /**
- * Dedicated occupational knowledge database:
- * O*NET, ESCO, occupations, skills,
- * aliases, ratings and hierarchies.
+ * Dedicated occupational knowledge database.
  */
 export function knowledgeDb(): DatabaseConnection {
   if (!g.__knowledgeSql) {

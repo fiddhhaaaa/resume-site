@@ -144,6 +144,7 @@ type CustomerOptions = {
   leadStatus?: string | null;
   email?: string | null;
   duplicate?: boolean;
+  emailConflict?: boolean;
   orderId?: string | null;
 };
 
@@ -199,6 +200,20 @@ function customerDatabase(
         q.startsWith("select ") &&
         q.includes("from public.leads")
       ) {
+        // A separate email conflict lookup excludes
+        // the currently selected customer.
+        if (q.includes("and id <> ?::uuid")) {
+          expect(q).toContain(
+            "where lower(trim(email)) = ?"
+          );
+
+          expect(values[1]).toBe(CUSTOMER_ID);
+
+          return options.emailConflict
+            ? [{ id: ORDER_ID }]
+            : [];
+        }
+
         if (options.duplicate) {
           return [
             customer,
@@ -245,13 +260,19 @@ function customerDatabase(
         );
 
         expect(q).toContain(
+          "phone_number = coalesce( phone_number, ? )"
+        );
+
+        expect(values[1]).toBe(PHONE);
+
+        expect(q).toContain(
           "lead_status <> 'do_not_contact'"
         );
 
         return [{
           ...customer,
           email:
-            customer.email ?? values[1],
+            customer.email ?? values[2],
         }];
       }
 
@@ -368,6 +389,26 @@ describe("Pay-after customer hardening", () => {
       );
 
     expect(result.ok).toBe(true);
+  });
+
+  it("rejects email owned by another customer", async () => {
+    customerDatabase({
+      linked: true,
+      email: null,
+      emailConflict: true,
+    });
+
+    await expect(
+      saveServiceCustomer(
+        customerInput({
+          email: EMAIL,
+        })
+      )
+    ).rejects.toMatchObject({
+      code: "CUSTOMER_EMAIL_CONFLICT",
+    });
+
+    expect(writes()).toHaveLength(0);
   });
 
   it("rejects conflicting customer email", async () => {

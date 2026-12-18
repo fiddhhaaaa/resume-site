@@ -601,6 +601,24 @@ export async function POST(
       "Admin service request update failed."
     );
 
+    if (process.env.NODE_ENV === "development") {
+      const diagnostic = error as {
+        code?: string;
+        constraint_name?: string;
+        column_name?: string;
+        table_name?: string;
+        name?: string;
+      };
+
+      console.error("Service request diagnostic:", {
+        code: diagnostic?.code,
+        constraint: diagnostic?.constraint_name,
+        column: diagnostic?.column_name,
+        table: diagnostic?.table_name,
+        errorType: diagnostic?.name,
+      });
+    }
+
     return fail(
       "Unable to update service request.",
       503,
