@@ -15,6 +15,10 @@ import {
   isStripeLiveEnabled,
 } from "@/lib/payments/stripe";
 
+import {
+  getPaymentMode,
+} from "@/lib/payments/payment-mode";
+
 // --------------------------------------------------
 // TYPES
 // --------------------------------------------------
@@ -29,13 +33,6 @@ export type CountryPaymentAvailability = {
 // IMPLEMENTATION READINESS
 // --------------------------------------------------
 
-// Prepaid implementation readiness remains unchanged.
-//
-// Pay-after implementation readiness is restricted
-// to explicitly approved sandbox testing.
-//
-// UAE pay-after remains disabled.
-
 const IMPLEMENTATION_READY: Record<
   CountryCode,
   Record<PaymentOption, boolean>
@@ -47,7 +44,7 @@ const IMPLEMENTATION_READY: Record<
 
   AE: {
     prepaid: true,
-    pay_after: false,
+    pay_after: true,
   },
 };
 
@@ -131,9 +128,6 @@ function isPrepaidProviderReady(
       const provider =
         process.env.PAYMENT_PROVIDER;
 
-      // Preserve the existing local development
-      // payment workflow for prepaid orders.
-
       if (provider === "dev") {
         return (
           process.env.NODE_ENV !== "production" &&
@@ -142,14 +136,20 @@ function isPrepaidProviderReady(
       }
 
       if (provider === "razorpay") {
-        return isRazorpaySandboxEnabled() || isRazorpayLiveEnabled();
+        return (
+          isRazorpaySandboxEnabled() ||
+          isRazorpayLiveEnabled()
+        );
       }
 
       return false;
     }
 
     case "AE":
-      return isStripeSandboxEnabled() || isStripeLiveEnabled();
+      return (
+        isStripeSandboxEnabled() ||
+        isStripeLiveEnabled()
+      );
 
     default:
       return false;
@@ -160,27 +160,54 @@ function isPrepaidProviderReady(
 // PAY-AFTER PAYMENT PROVIDER READINESS
 // --------------------------------------------------
 
-// Pay-after payment collection must use an
-// explicitly enabled payment gateway.
-//
+// Preview requires sandbox payments.
+// Production requires live payments.
+// Local and unknown environments fail closed.
 // Simulated development payments are not allowed.
-//
-// Live payments remain blocked by the centralized
-// provider sandbox protections.
 
 function isPayAfterProviderReady(
   country: CountryCode
 ): boolean {
-  switch (country) {
-    case "IN":
-      return (
-        process.env.PAYMENT_PROVIDER ===
-          "razorpay" &&
-        isRazorpaySandboxEnabled()
-      );
+  const environment =
+    process.env.VERCEL_ENV;
 
-    case "AE":
-      return isStripeSandboxEnabled();
+  if (
+    environment !== "preview" &&
+    environment !== "production"
+  ) {
+    return false;
+  }
+
+  const expectedMode =
+    environment === "production"
+      ? "live"
+      : "test";
+
+  switch (country) {
+    case "IN": {
+      if (
+        process.env.PAYMENT_PROVIDER !== "razorpay" ||
+        getPaymentMode("razorpay") !== expectedMode
+      ) {
+        return false;
+      }
+
+      return expectedMode === "live"
+        ? isRazorpayLiveEnabled()
+        : isRazorpaySandboxEnabled();
+    }
+
+    case "AE": {
+      if (
+        getPaymentMode("stripe") !== expectedMode
+      ) {
+        return false;
+      }
+
+      return expectedMode === "live"
+        ? isStripeLiveEnabled()
+        : isStripeSandboxEnabled();
+    }
 
     default:
       return false;
@@ -188,21 +215,19 @@ function isPayAfterProviderReady(
 }
 
 // --------------------------------------------------
-// PAY-AFTER SANDBOX IMPLEMENTATION READINESS
+// PAY-AFTER IMPLEMENTATION READINESS
 // --------------------------------------------------
 
-// Initial rollout is restricted to India on
-// Vercel Preview.
-//
-// Production, local development, unknown deployment
-// environments and UAE pay-after fail closed.
-//
-// The readiness flag is evaluated dynamically.
+// Each country requires independent approval
+// for Preview and Production payment collection.
 
 function isPayAfterImplementationReady(
   country: CountryCode
 ): boolean {
-  if (country !== "IN") {
+  if (
+    country !== "IN" &&
+    country !== "AE"
+  ) {
     return false;
   }
 
@@ -210,19 +235,34 @@ function isPayAfterImplementationReady(
     return false;
   }
 
-  if (process.env.VERCEL_ENV !== "preview") {
-    return false;
+  const environment =
+    process.env.VERCEL_ENV;
+
+  if (environment === "preview") {
+    const ready =
+      country === "IN"
+        ? process.env.PAY_AFTER_IN_PREVIEW_READY
+        : process.env.PAY_AFTER_AE_PREVIEW_READY;
+
+    return (
+      isEnabled(ready) &&
+      isPayAfterProviderReady(country)
+    );
   }
 
-  if (
-    !isEnabled(
-      process.env.PAY_AFTER_IN_PREVIEW_READY
-    )
-  ) {
-    return false;
+  if (environment === "production") {
+    const ready =
+      country === "IN"
+        ? process.env.PAY_AFTER_IN_LIVE_READY
+        : process.env.PAY_AFTER_AE_LIVE_READY;
+
+    return (
+      isEnabled(ready) &&
+      isPayAfterProviderReady(country)
+    );
   }
 
-  return isPayAfterProviderReady(country);
+  return false;
 }
 
 // --------------------------------------------------
@@ -251,10 +291,6 @@ export function isPrepaidAvailable(
 // PAY-AFTER SERVICE REQUEST AVAILABILITY
 // --------------------------------------------------
 
-// During the initial sandbox rollout, service
-// requests require an approved Preview environment
-// and an enabled sandbox payment provider.
-//
 // Creating a service request does not create
 // a payment order or authorize payment collection.
 
@@ -269,9 +305,9 @@ export function isPayAfterAvailable(
   }
 
   return (
-    isPayAfterImplementationReady(country) &&
     isPayAfterGloballyEnabled() &&
-    isCountryPayAfterEnabled(country)
+    isCountryPayAfterEnabled(country) &&
+    isPayAfterImplementationReady(country)
   );
 }
 
@@ -299,14 +335,9 @@ export function isPaymentOptionAvailable(
 // PAYMENT CHECKOUT AVAILABILITY
 // --------------------------------------------------
 
-// This function controls new payment creation
-// and attempts to resume existing checkout.
-//
-// Do not use it to block reconciliation or
-// verification of previously initiated payments.
-//
-// Payment providers must separately validate
-// their credentials and stored order details.
+// Controls new payments and checkout recovery.
+// Previously initiated payments must still be
+// independently verified and reconciled.
 
 export function isPaymentCheckoutAvailable(
   country: CountryCode,
