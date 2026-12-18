@@ -1,4 +1,3 @@
-
 type Testimonial = {
   id: number;
   name: string;
@@ -6,20 +5,18 @@ type Testimonial = {
   profession: string;
   location: string;
   review: string;
+  isExample?: boolean;
 };
 
 const TESTIMONIALS: Testimonial[] = [
-  // Add genuine customer reviews here.
-];
-
-const PREVIEW_TESTIMONIALS: Testimonial[] = [
   {
     id: 1,
-    name: "Customer name",
-    initials: "CN",
-    profession: "Fresh Graduate",
-    location: "India",
-    review: "Customer feedback will appear here.",
+    name: "Aman Najeeb",
+    initials: "AN",
+    profession: "Business Analyst",
+    location: "Dubai, UAE",
+    review:
+      "Really happy with how my resume turned out. It looks much cleaner and more professional now. The whole process was easy, and the team was very helpful.",
   },
   {
     id: 2,
@@ -28,6 +25,7 @@ const PREVIEW_TESTIMONIALS: Testimonial[] = [
     profession: "Experienced Professional",
     location: "UAE",
     review: "Customer feedback will appear here.",
+    isExample: true,
   },
   {
     id: 3,
@@ -36,17 +34,12 @@ const PREVIEW_TESTIMONIALS: Testimonial[] = [
     profession: "Career Switcher",
     location: "India",
     review: "Customer feedback will appear here.",
+    isExample: true,
   },
 ];
 
 export default function Testimonials() {
-  const isPreview =
-    process.env.NODE_ENV === "development" &&
-    TESTIMONIALS.length === 0;
-
-  const reviews = isPreview
-    ? PREVIEW_TESTIMONIALS
-    : TESTIMONIALS;
+  const reviews = TESTIMONIALS;
 
   if (reviews.length === 0) return null;
 
@@ -88,12 +81,6 @@ export default function Testimonials() {
             experiences of our community.
           </p>
 
-          {isPreview && (
-            <p className="mt-3 text-xs text-purple-300">
-              Development preview — sample cards only
-            </p>
-          )}
-
         </div>
 
         {/* TESTIMONIAL CARDS */}
@@ -112,14 +99,24 @@ export default function Testimonials() {
 
               {/* QUOTE ICON */}
 
-              <svg
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                className="h-8 w-8 text-purple-400"
-                aria-hidden="true"
-              >
-                <path d="M10 5C5 7 3 10 3 15a4 4 0 1 0 4-4H6c0-2 2-4 4-5V5Zm11 0c-5 2-7 5-7 10a4 4 0 1 0 4-4h-1c0-2 2-4 4-5V5Z" />
-              </svg>
+              <div className="flex items-center justify-between gap-3">
+
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  className="h-8 w-8 text-purple-400"
+                  aria-hidden="true"
+                >
+                  <path d="M10 5C5 7 3 10 3 15a4 4 0 1 0 4-4H6c0-2 2-4 4-5V5Zm11 0c-5 2-7 5-7 10a4 4 0 1 0 4-4h-1c0-2 2-4 4-5V5Z" />
+                </svg>
+
+                {review.isExample && (
+                  <span className="text-xs text-zinc-400">
+                    Example
+                  </span>
+                )}
+
+              </div>
 
               {/* CUSTOMER REVIEW */}
 
@@ -142,7 +139,7 @@ export default function Testimonials() {
                   </p>
 
                   <p className="mt-1 break-words text-xs leading-relaxed text-zinc-400">
-                    {review.profession} · {review.location}
+                    {review.profession} &middot; {review.location}
                   </p>
 
                 </div>

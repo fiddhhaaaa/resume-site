@@ -71,31 +71,56 @@ export default function Hero() {
               resume needs to stand out.
             </p>
 
-            {/* PRIMARY CTA */}
+            {/* CTA BUTTONS */}
+            <div className="mt-6 flex flex-col flex-wrap gap-3 sm:mt-9 sm:flex-row sm:items-stretch">
 
-          <div className="mt-6 sm:mt-9">
-            <Link
-              href="/resume-checker"
-              className="btn-primary w-full text-center sm:w-auto"
-            >
-              Check my resume for free
-
-              <svg
-                width="19"
-                height="19"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+              {/* FREE ATS RESUME CHECKER */}
+              <Link
+                href="/resume-checker"
+                className="btn-primary w-full text-center sm:w-auto"
               >
-                <path d="M5 12h14" />
-                <path d="m12 5 7 7-7 7" />
-              </svg>
-            </Link>
-          </div>
+                Check my resume for free
+
+                <svg
+                  width="19"
+                  height="19"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 12h14" />
+                  <path d="m12 5 7 7-7 7" />
+                </svg>
+              </Link>
+
+              {/* PROFESSIONAL RESUME SERVICE */}
+              <Link
+                href="/order"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-purple-400/60 bg-purple-400/10 px-6 py-3.5 text-center text-sm font-semibold text-white transition-colors duration-200 hover:border-purple-300 hover:bg-purple-400/20 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-purple-400 sm:w-auto"
+              >
+                Get Your Resume
+
+                <svg
+                  width="19"
+                  height="19"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 12h14" />
+                  <path d="m12 5 7 7-7 7" />
+                </svg>
+              </Link>
+
+            </div>
 
             {/* TRUST INDICATORS */}
             <div className="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-sm text-zinc-400">
