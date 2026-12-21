@@ -1,3 +1,4 @@
+import { detectVisitorCountry } from "@/lib/visitor-country";
 import { resolveOrderPaymentMode } from "@/lib/payments/payment-mode";
 import { NextResponse } from "next/server";
 import { parsePhoneNumberFromString } from "libphonenumber-js/max";
@@ -290,16 +291,22 @@ export async function POST(
     // 6. Validate billing country.
     // --------------------------------------------------
 
-    if (
-      body.country !== "IN" &&
-      body.country !== "AE"
-    ) {
+    const country =
+      detectVisitorCountry(req.headers);
+
+    if (!country) {
       return fail(
-        "Invalid billing country."
+        "Online checkout is not available in your current location. Please contact our team.",
+        403
       );
     }
 
-    const country = body.country;
+    if (body.country !== country) {
+      return fail(
+        "Your detected location has changed. Please refresh the page before continuing.",
+        409
+      );
+    }
 
     // --------------------------------------------------
     // 7. Validate payment option.

@@ -38,6 +38,8 @@ export async function proxy(
 ) {
   const { pathname } = req.nextUrl;
 
+  // Preserve existing admin authentication.
+
   if (isAdminPath(pathname)) {
     const authorized = isAdminAuthorized(
       req.headers.get("cookie")
@@ -114,23 +116,37 @@ export async function proxy(
     );
   }
 
-  // Preserve existing country detection.
+  // Prevent shared caching of regional pricing.
 
-  if (req.cookies.get("country")) {
-    return response;
+  if (pathname === "/pricing") {
+    response.headers.set(
+      "Cache-Control",
+      "private, no-store, max-age=0"
+    );
+
+    response.headers.set(
+      "CDN-Cache-Control",
+      "no-store"
+    );
+
+    response.headers.set(
+      "Vercel-CDN-Cache-Control",
+      "no-store"
+    );
   }
 
-  const detected = req.headers.get(
-    "x-vercel-ip-country"
-  );
+  // Remove the obsolete manually selected country.
+  // Regional pricing now uses trusted server-side
+  // visitor country detection.
 
-  const country =
-    detected === "AE" ? "AE" : "IN";
-
-  response.cookies.set("country", country, {
-    path: "/",
-    maxAge: 60 * 60 * 24 * 365,
-  });
+  if (req.cookies.has("country")) {
+    response.cookies.set("country", "", {
+      path: "/",
+      maxAge: 0,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+    });
+  }
 
   return response;
 }

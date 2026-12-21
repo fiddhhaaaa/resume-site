@@ -1,12 +1,12 @@
 import PayAfterButton from "./PayAfterButton";
 import { Suspense } from "react";
-import { cookies } from "next/headers";
+import { headers } from "next/headers";
+import { detectVisitorCountry } from "@/lib/visitor-country";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import {
   getCountryPricing,
-  resolveCountry,
 } from "@/lib/pricing";
 
 import type {
@@ -287,11 +287,39 @@ function BillingCountry({
 // --------------------------------------------------
 
 async function PaidPricingCards() {
-  const store = await cookies();
+  const country =
+    detectVisitorCountry(await headers());
 
-  const country = resolveCountry(
-    store.get("country")?.value
-  );
+  if (!country) {
+    return (
+      <section className="premium-card mx-auto mt-10 max-w-2xl p-8 text-center sm:p-10">
+
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-lavender text-primary">
+          <Icon name="globe" className="h-7 w-7" />
+        </div>
+
+        <h3 className="mt-5 text-2xl font-extrabold text-zinc-900">
+          Contact us for pricing
+        </h3>
+
+        <p className="mt-3 text-sm leading-relaxed text-zinc-500">
+          Our online pricing is currently available
+          for customers in India and the UAE.
+          Please contact our team for assistance
+          with your resume requirements.
+        </p>
+
+        <Link
+          href="/contact"
+          className="btn-primary mt-6 inline-flex"
+        >
+          Contact our team
+          <Icon name="arrow" />
+        </Link>
+
+      </section>
+    );
+  }
 
   const pricing =
     getCountryPricing(country);
@@ -316,8 +344,8 @@ async function PaidPricingCards() {
       <BillingCountry country={country} />
 
       <p className="mt-3 text-center text-xs text-zinc-500">
-        Change your billing country using the
-        country selector in the navigation.
+        Pricing is automatically displayed based
+        on your current location.
       </p>
 
       <div className="mx-auto mt-10 grid max-w-5xl items-stretch gap-6 md:grid-cols-2 lg:gap-8">
@@ -390,7 +418,7 @@ async function PaidPricingCards() {
               {prepaidAvailable ? (
 
                 <Link
-                  href={`/order?country=${country}`}
+                  href="/order"
                   className="btn-primary w-full"
                 >
                   Pay now

@@ -1,3 +1,4 @@
+import { detectVisitorCountry } from "@/lib/visitor-country";
 
 import { NextResponse } from "next/server";
 
@@ -142,18 +143,15 @@ export async function POST(req: Request) {
     // Billing country is independent of
     // the selected target job market.
 
-    if (
-      body.billingCountry !== "IN" &&
-      body.billingCountry !== "AE"
-    ) {
+    const billingCountry =
+      detectVisitorCountry(req.headers);
+
+    if (!billingCountry) {
       return fail(
-        "Please select India or UAE before requesting your report.",
-        400
+        "WhatsApp report delivery is not available in your current location. Please contact our team.",
+        403
       );
     }
-
-    const billingCountry: CountryCode =
-      body.billingCountry;
 
     // Verify Cloudflare Turnstile.
 

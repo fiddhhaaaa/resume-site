@@ -1,20 +1,6 @@
 
-import { Suspense } from "react";
-import { cookies } from "next/headers";
 import Link from "next/link";
-import CountrySelector from "./CountrySelector";
 import MobileMenu from "./MobileMenu";
-import { resolveCountry } from "@/lib/pricing";
-
-async function Selector() {
-  const store = await cookies();
-
-  return (
-    <CountrySelector
-      current={resolveCountry(store.get("country")?.value)}
-    />
-  );
-}
 
 const NAV_LINKS = [
   { label: "Home", href: "/" },
@@ -76,18 +62,6 @@ export default function Header() {
           >
             Pricing
           </Link>
-
-          {/* COUNTRY SELECTOR */}
-
-          <div className="header-country shrink-0">
-            <Suspense
-              fallback={
-                <div className="h-10 w-24 animate-pulse rounded-lg bg-white/10 sm:w-32" />
-              }
-            >
-              <Selector />
-            </Suspense>
-          </div>
 
           {/* DESKTOP CTA */}
 

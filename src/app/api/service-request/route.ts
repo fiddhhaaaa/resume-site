@@ -1,3 +1,4 @@
+import { detectVisitorCountry } from "@/lib/visitor-country";
 
 import { NextResponse } from "next/server";
 
@@ -11,7 +12,6 @@ import {
 } from "@/config/payment-availability";
 
 import {
-  isCountryCode,
   getCurrency,
   minorAmount,
 } from "@/lib/pricing";
@@ -249,14 +249,22 @@ export async function POST(
     // 5. Validate the selected billing country.
     // ----------------------------------------------
 
-    if (!isCountryCode(body.country)) {
+    const country =
+      detectVisitorCountry(req.headers);
+
+    if (!country) {
       return fail(
-        "Invalid billing country.",
-        400
+        "Online service requests are not available in your current location. Please contact our team.",
+        403
       );
     }
 
-    const country = body.country;
+    if (body.country !== country) {
+      return fail(
+        "Your detected location has changed. Please refresh the page before continuing.",
+        409
+      );
+    }
 
     // Implementation readiness, global flags
     // and country flags must all permit requests.

@@ -12,25 +12,6 @@ type ReportRequestResponse = {
   error?: string;
 };
 
-function getBillingCountry(): "IN" | "AE" | null {
-  const cookie = document.cookie
-    .split(";")
-    .map((item) => item.trim())
-    .find((item) =>
-      item.startsWith("country=")
-    );
-
-  const value = cookie?.slice(
-    "country=".length
-  );
-
-  if (value === "IN" || value === "AE") {
-    return value;
-  }
-
-  return null;
-}
-
 function isValidWhatsAppUrl(
   value: string
 ): boolean {
@@ -132,9 +113,6 @@ export default function WhatsAppReportGate({
 
           body: JSON.stringify({
             claimId,
-
-            billingCountry:
-              getBillingCountry(),
 
             turnstileToken: token,
           }),

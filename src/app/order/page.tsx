@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
+import { headers } from "next/headers";
+import { detectVisitorCountry } from "@/lib/visitor-country";
 import Link from "next/link";
 
 import Header from "@/components/Header";
@@ -16,7 +17,6 @@ import {
 
 import {
   formatPrice,
-  resolveCountry,
 } from "@/lib/pricing";
 
 // --------------------------------------------------
@@ -162,11 +162,49 @@ function CheckoutUnavailable({
 // --------------------------------------------------
 
 async function CheckoutContent() {
-  const cookieStore = await cookies();
+  const country =
+    detectVisitorCountry(await headers());
 
-  const country = resolveCountry(
-    cookieStore.get("country")?.value
-  );
+  if (!country) {
+    return (
+      <section className="premium-card p-6 sm:p-8">
+
+        <p className="section-label">
+          PROFESSIONAL RESUME SERVICE
+        </p>
+
+        <h2 className="mt-3 text-2xl font-extrabold text-zinc-900">
+          Contact us to place your order
+        </h2>
+
+        <p className="mt-3 text-sm leading-relaxed text-zinc-600">
+          Online checkout is currently available
+          for customers in India and the UAE.
+          Our team can assist you with your
+          resume service requirements.
+        </p>
+
+        <div className="mt-6 space-y-3">
+
+          <Link
+            href="/contact"
+            className="btn-primary w-full"
+          >
+            Contact our team
+          </Link>
+
+          <Link
+            href="/resume-checker"
+            className="btn-secondary w-full"
+          >
+            Check my resume for free
+          </Link>
+
+        </div>
+
+      </section>
+    );
+  }
 
   // Enforce server-side service availability.
   //
