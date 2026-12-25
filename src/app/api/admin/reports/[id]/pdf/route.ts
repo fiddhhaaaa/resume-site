@@ -16,12 +16,12 @@ import type {
 import {
   generateReportPdf,
 } from "@/lib/reports/pdf";
+import {
+  isReportPublicReference,
+} from "@/lib/report-reference";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const REFERENCE_RE =
-  /^PG-RPT-[A-F0-9]{32}$/;
 
 type ReportRow = {
   public_reference: string;
@@ -119,7 +119,7 @@ export async function GET(
     }
 
     if (
-      !REFERENCE_RE.test(
+      !isReportPublicReference(
         row.public_reference
       )
     ) {

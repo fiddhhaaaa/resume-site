@@ -3,6 +3,10 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 
+import {
+  isReportPublicReference,
+} from "@/lib/report-reference";
+
 import Turnstile from "./Turnstile";
 
 type ReportRequestResponse = {
@@ -138,7 +142,7 @@ export default function WhatsAppReportGate({
         typeof data.whatsappUrl !== "string" ||
         !isValidWhatsAppUrl(data.whatsappUrl) ||
         typeof data.publicReference !== "string" ||
-        !/^PG-RPT-[A-F0-9]{32}$/.test(
+        !isReportPublicReference(
           data.publicReference
         )
       ) {

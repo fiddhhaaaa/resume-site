@@ -1,13 +1,22 @@
 import type postgres from "postgres";
 
 import { db } from "@/lib/db";
-import { randomToken } from "@/lib/tokens";
+import {
+  randomHexToken,
+  randomToken,
+} from "@/lib/tokens";
 import { RETENTION } from "@/config/retention";
+import {
+  createReportPublicReference,
+} from "@/lib/report-reference";
 
 import {
   runIntegratedScoring,
   createAutomaticScoringInput,
 } from "@/lib/scoring/occupational";
+import {
+  prepareScoringInput,
+} from "@/lib/scoring";
 
 import type {
   IntegratedCheckResult,
@@ -69,6 +78,13 @@ export async function scoreAndSaveOccupationalReport(
 
     const claimId = randomToken();
     const token = randomToken();
+    const prepared =
+      prepareScoringInput(input);
+    const publicReference =
+      createReportPublicReference(
+        prepared.prepared.header.name?.value,
+        randomHexToken()
+      );
 
     stage = "report-insertion";
 
@@ -76,6 +92,7 @@ export async function scoreAndSaveOccupationalReport(
       INSERT INTO public.reports (
         claim_id,
         token,
+        public_reference,
         result,
         meta,
         expires_at
@@ -83,6 +100,7 @@ export async function scoreAndSaveOccupationalReport(
       VALUES (
         ${claimId},
         ${token},
+        ${publicReference},
         ${sql.json(
           result as unknown as postgres.JSONValue
         )},

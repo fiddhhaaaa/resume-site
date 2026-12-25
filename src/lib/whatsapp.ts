@@ -4,6 +4,9 @@ import "server-only";
 import { getWhatsAppNumber } from "@/config/whatsapp";
 import type { CountryCode } from "@/config/prices";
 import { formatPrice } from "@/lib/pricing";
+import {
+  isReportPublicReference,
+} from "@/lib/report-reference";
 
 type ReportMessageInput = {
   publicReference: string;
@@ -19,6 +22,13 @@ function validateReference(
   reference: string,
   prefix: "PG-RPT" | "PG-REQ"
 ): void {
+  if (
+    prefix === "PG-RPT" &&
+    isReportPublicReference(reference)
+  ) {
+    return;
+  }
+
   const pattern = new RegExp(
     `^${prefix}-[A-F0-9]{32}$`
   );

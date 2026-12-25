@@ -1,8 +1,14 @@
 import type postgres from "postgres";
 
 import { db } from "@/lib/db";
-import { randomToken } from "@/lib/tokens";
+import {
+  randomHexToken,
+  randomToken,
+} from "@/lib/tokens";
 import { RETENTION } from "@/config/retention";
+import {
+  createReportPublicReference,
+} from "@/lib/report-reference";
 
 import {
   prepareScoringInput,
@@ -79,6 +85,18 @@ type CacheEntry = {
   status: CacheStatus;
 };
 
+function createReportReference(
+  input: ScoreInput
+): string {
+  const prepared =
+    prepareScoringInput(input);
+
+  return createReportPublicReference(
+    prepared.prepared.header.name?.value,
+    randomHexToken()
+  );
+}
+
 export type SavedScoringReport = {
   claimId: string;
   result: CheckResult;
@@ -153,11 +171,14 @@ async function saveUncachedReport(
 
   const claimId = randomToken();
   const token = randomToken();
+  const publicReference =
+    createReportReference(input);
 
   await sql`
     INSERT INTO public.reports (
       claim_id,
       token,
+      public_reference,
       result,
       meta,
       expires_at
@@ -165,6 +186,7 @@ async function saveUncachedReport(
     VALUES (
       ${claimId},
       ${token},
+      ${publicReference},
       ${sql.json(
         result as unknown as postgres.JSONValue
       )},
@@ -230,6 +252,8 @@ async function saveCachedReport(
 
   const claimId = randomToken();
   const token = randomToken();
+  const publicReference =
+    createReportReference(input);
 
   return await sql.begin(async (tx) => {
     // Bounded database waiting.
@@ -393,6 +417,7 @@ async function saveCachedReport(
       INSERT INTO public.reports (
         claim_id,
         token,
+        public_reference,
         result,
         meta,
         expires_at
@@ -400,6 +425,7 @@ async function saveCachedReport(
       VALUES (
         ${claimId},
         ${token},
+        ${publicReference},
         ${tx.json(
           result as unknown as postgres.JSONValue
         )},
