@@ -1,6 +1,7 @@
 
 import Header from "@/components/Header";
 import Hero from "@/components/Hero";
+import LimitedOfferBanner from "@/components/LimitedOfferBanner";
 import Testimonials from "@/components/Testimonials";
 import { Footer } from "@/components/sections";
 
@@ -15,6 +16,8 @@ export default function Home() {
         <section id="home">
           <Hero />
         </section>
+
+        <LimitedOfferBanner />
 
         <Testimonials />
 

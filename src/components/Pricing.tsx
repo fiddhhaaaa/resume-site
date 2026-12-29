@@ -39,8 +39,8 @@ const PREPAID_STEPS = [
 const PAY_AFTER_STEPS = [
   "Connect with our executive on WhatsApp",
   "Share your resume and career requirements",
-  "Review your prepared resume",
-  "Pay before receiving the final files",
+  "We prepare your resume before payment",
+  "Pay before receiving the final resume files",
 ];
 
 const FREE_FEATURES = [
@@ -324,6 +324,11 @@ async function PaidPricingCards() {
   const pricing =
     getCountryPricing(country);
 
+  const limitedOfferPayAfterOld =
+    country === "IN"
+      ? "₹800"
+      : "AED 40";
+
   // Resolve service availability on the server.
   //
   // Pricing, checkout and payment creation
@@ -493,12 +498,16 @@ async function PaidPricingCards() {
               No upfront payment
             </p>
 
+            <p className="mt-2 text-sm text-zinc-400 line-through">
+              {limitedOfferPayAfterOld}
+            </p>
+
             <p className="font-display mt-1 text-4xl font-extrabold tracking-tight text-zinc-900 sm:text-5xl">
               {pricing.payAfter.formatted}
             </p>
 
             <p className="mt-3 text-sm text-zinc-500">
-              Pay after resume preparation
+              Pay after preparation, before final handover
             </p>
 
           </div>

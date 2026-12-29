@@ -52,9 +52,9 @@ export default function Hero() {
         <div className="section-container relative z-10 grid min-w-0 items-center gap-8 !px-5 py-10 sm:gap-12 sm:py-16 lg:min-h-[650px] lg:grid-cols-2 lg:gap-16 lg:!px-6 lg:py-28">
 
           {/* LEFT CONTENT */}
-          <div className="animate-fade-up">
+          <div className="animate-fade-up pt-[180px] sm:pt-[180px] lg:pt-0">
 
-            <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-purple-400/20 bg-purple-400/10 px-4 py-2 text-xs font-medium text-purple-200">
+            <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-purple-400/20 bg-purple-400/10 px-4 py-2 text-xs font-medium text-purple-200 lg:ml-[170px]">
               <span className="h-2 w-2 rounded-full bg-purple-400" />
               YOUR GATEWAY TO THE DREAM JOB
             </div>
