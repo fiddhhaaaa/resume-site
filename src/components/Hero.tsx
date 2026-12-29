@@ -55,7 +55,7 @@ export default function Hero() {
           {/* LEFT CONTENT */}
           <div className="animate-fade-up flex flex-col">
 
-            <div className="order-1 mb-7 inline-flex items-center gap-2 rounded-full border border-purple-400/20 bg-purple-400/10 px-4 py-2 text-xs font-medium text-purple-200 lg:order-2">
+            <div className="order-1 mb-7 inline-flex w-[290px] max-w-full items-center justify-center gap-2 rounded-full border border-purple-400/20 bg-purple-400/10 px-4 py-2 text-xs font-medium text-purple-200 lg:order-2 lg:w-auto lg:max-w-none lg:justify-start">
               <span className="h-2 w-2 rounded-full bg-purple-400" />
               YOUR GATEWAY TO THE DREAM JOB
             </div>

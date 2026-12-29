@@ -82,7 +82,7 @@ export default function LimitedOfferBanner({
   return (
     <aside
       aria-label="Limited time offer"
-      className={`relative w-full rounded-2xl border border-purple-300/25 bg-[#21182e]/95 p-4 text-white shadow-2xl backdrop-blur-xl sm:max-w-[420px] lg:fixed lg:left-4 lg:top-[84px] lg:z-40 lg:w-[270px] lg:max-w-[270px] ${className}`}
+      className={`relative w-full rounded-2xl border border-purple-300/25 bg-[#21182e]/95 p-4 text-white shadow-2xl backdrop-blur-xl sm:max-w-[420px] ${className}`}
     >
       <div className="flex items-center gap-2">
         <span className="h-2 w-2 animate-pulse rounded-full bg-amber-300" />
