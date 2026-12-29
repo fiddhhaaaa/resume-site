@@ -1,4 +1,5 @@
 import Link from "next/link";
+import LimitedOfferBanner from "./LimitedOfferBanner";
 
 export default function Hero() {
   return (
@@ -52,27 +53,27 @@ export default function Hero() {
         <div className="section-container relative z-10 grid min-w-0 items-center gap-8 !px-5 py-10 sm:gap-12 sm:py-16 lg:min-h-[650px] lg:grid-cols-2 lg:gap-16 lg:!px-6 lg:py-28">
 
           {/* LEFT CONTENT */}
-          <div className="animate-fade-up pt-[180px] sm:pt-[180px] lg:pt-0">
+          <div className="animate-fade-up flex flex-col">
 
-            <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-purple-400/20 bg-purple-400/10 px-4 py-2 text-xs font-medium text-purple-200 lg:ml-[170px]">
+            <div className="order-1 mb-7 inline-flex items-center gap-2 rounded-full border border-purple-400/20 bg-purple-400/10 px-4 py-2 text-xs font-medium text-purple-200 lg:order-2">
               <span className="h-2 w-2 rounded-full bg-purple-400" />
               YOUR GATEWAY TO THE DREAM JOB
             </div>
 
-            <h1 className="max-w-2xl text-[32px] font-extrabold leading-[1.15] tracking-tight text-white sm:text-5xl lg:text-[64px]">
+            <h1 className="order-2 max-w-2xl text-[32px] font-extrabold leading-[1.15] tracking-tight text-white sm:text-5xl lg:order-3 lg:text-[64px]">
               <span className="gradient-text-light">
                 better resume.
               </span>
             </h1>
 
-            <p className="mt-6 max-w-xl text-base leading-relaxed text-zinc-300 sm:text-lg">
+            <p className="order-3 mt-6 max-w-xl text-base leading-relaxed text-zinc-300 sm:text-lg lg:order-4">
               Discover your ATS score, identify missing
               keywords, and understand exactly what your
               resume needs to stand out.
             </p>
 
             {/* CTA BUTTONS */}
-            <div className="mt-6 flex flex-col flex-wrap gap-3 sm:mt-9 sm:flex-row sm:items-stretch">
+            <div className="order-4 mt-6 flex flex-col flex-wrap gap-3 sm:mt-9 sm:flex-row sm:items-stretch lg:order-5">
 
               {/* FREE ATS RESUME CHECKER */}
               <Link
@@ -122,8 +123,10 @@ export default function Hero() {
 
             </div>
 
+            <LimitedOfferBanner className="order-5 mt-5 lg:order-1 lg:mb-7 lg:mt-0" />
+
             {/* TRUST INDICATORS */}
-            <div className="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-sm text-zinc-400">
+            <div className="order-6 mt-8 flex flex-wrap gap-x-6 gap-y-3 text-sm text-zinc-400 lg:order-6">
 
               {[
                 "100% free analysis",

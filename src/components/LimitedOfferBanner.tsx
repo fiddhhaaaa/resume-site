@@ -58,7 +58,11 @@ function CountdownUnit({
   );
 }
 
-export default function LimitedOfferBanner() {
+export default function LimitedOfferBanner({
+  className = "",
+}: {
+  className?: string;
+}) {
   const [countdown, setCountdown] =
     useState<Countdown>({
       hours: 2,
@@ -78,7 +82,7 @@ export default function LimitedOfferBanner() {
   return (
     <aside
       aria-label="Limited time offer"
-      className="fixed left-3 top-[72px] z-40 w-[245px] rounded-2xl border border-purple-300/25 bg-[#21182e]/95 p-4 text-white shadow-2xl backdrop-blur-xl sm:left-4 sm:top-[84px] sm:w-[270px]"
+      className={`relative w-full rounded-2xl border border-purple-300/25 bg-[#21182e]/95 p-4 text-white shadow-2xl backdrop-blur-xl sm:max-w-[420px] lg:fixed lg:left-4 lg:top-[84px] lg:z-40 lg:w-[270px] lg:max-w-[270px] ${className}`}
     >
       <div className="flex items-center gap-2">
         <span className="h-2 w-2 animate-pulse rounded-full bg-amber-300" />
@@ -87,10 +91,15 @@ export default function LimitedOfferBanner() {
         </p>
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2">
-        <CountdownUnit value={countdown.hours} label="hrs" />
-        <CountdownUnit value={countdown.minutes} label="min" />
-        <CountdownUnit value={countdown.seconds} label="sec" />
+      <div className="mt-3 grid gap-3 sm:grid-cols-[auto_1fr] sm:items-center">
+        <span className="hidden text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-400 sm:block">
+          Offer ends in
+        </span>
+        <div className="grid grid-cols-3 gap-2">
+          <CountdownUnit value={countdown.hours} label="hrs" />
+          <CountdownUnit value={countdown.minutes} label="min" />
+          <CountdownUnit value={countdown.seconds} label="sec" />
+        </div>
       </div>
 
       <Link
